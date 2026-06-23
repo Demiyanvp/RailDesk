@@ -1,0 +1,15 @@
+.git
+.github
+.codex
+.agents
+target
+debian-build
+ui/target
+ui/html/node_modules
+data
+db*.sqlite3
+id*
+test.*
+.DS_Store
+.idea
+.vscode

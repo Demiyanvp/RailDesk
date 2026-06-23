@@ -1,0 +1,29 @@
+networks:
+  raildesk-net:
+    external: false
+
+services:
+  raildesk-server:
+    container_name: raildesk-server
+    platform: ${RAILDESK_DOCKER_PLATFORM:-linux/amd64}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: raildesk-server-oss:local
+    ports:
+      - 21115:21115
+      - 21116:21116
+      - 21116:21116/udp
+      - 21117:21117
+      - 21118:21118
+      - 21119:21119
+    environment:
+      RELAY: ${RAILDESK_RELAY_HOST:-raildesk.example.com}:21117
+      ENCRYPTED_ONLY: ${RAILDESK_ENCRYPTED_ONLY:-0}
+      RAILDESK_INSTANCE_HEARTBEAT: ${RAILDESK_INSTANCE_HEARTBEAT:-on}
+      RAILDESK_INSTANCE_HEARTBEAT_URL: ${RAILDESK_INSTANCE_HEARTBEAT_URL:-https://api.raildesk.ru/version/latest}
+    volumes:
+      - ./data:/data
+    networks:
+      - raildesk-net
+    restart: unless-stopped
