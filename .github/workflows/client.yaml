@@ -138,13 +138,17 @@ jobs:
         working-directory: client
         run: |
           set +e
+          export CARGO_NET_RETRY=5
+          mok=0
+          for i in 1 2 3; do if cargo metadata --format-version 1 -q > /dev/null 2> cargo-meta.log; then mok=1; break; fi; echo "::error title=frb-meta::cargo metadata attempt $i failed"; sleep 5; done
+          if [ "$mok" -ne 1 ]; then echo "::error title=frb-meta::cargo metadata failed after retries"; grep -inE "error|failed" cargo-meta.log | head -8 | while IFS= read -r l; do echo "::error title=frb-meta::$l"; done || true; tail -3 cargo-meta.log | while IFS= read -r l; do echo "::error title=frb-meta::$l"; done || true; fi
           ~/.cargo/bin/flutter_rust_bridge_codegen \
             --rust-input ./src/flutter_ffi.rs \
             --dart-output ./flutter/lib/generated_bridge.dart \
             --rust-output ./src/bridge_generated.rs \
             --c-output ./flutter/macos/Runner/bridge_generated.h 2>&1 | tee frb-gen.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then echo "::error title=frb-gen::exit=$ec"; grep -inE "error|panic|failed" frb-gen.log | head -8 | while IFS= read -r l; do echo "::error title=frb-gen::$l"; done || true; tail -4 frb-gen.log | while IFS= read -r l; do echo "::error title=frb-gen::$l"; done || true; fi
+          if [ "$ec" -ne 0 ]; then echo "::error title=frb-gen::exit=$ec"; grep "CargoMetadata" frb-gen.log | tail -1 | rev | cut -c1-350 | rev | while IFS= read -r l; do echo "::error title=frb-gen::tail: $l"; done || true; grep -inE "error|panic|failed" frb-gen.log | head -6 | while IFS= read -r l; do echo "::error title=frb-gen::$l"; done || true; tail -3 frb-gen.log | while IFS= read -r l; do echo "::error title=frb-gen::$l"; done || true; fi
           exit $ec
 
       - name: Build Linux .deb
@@ -243,13 +247,17 @@ jobs:
       - name: Generate flutter_rust_bridge bindings
         working-directory: client
         run: |
+          $env:CARGO_NET_RETRY="5"
+          cargo metadata --format-version 1 -q *> cargo-meta.log
+          $mec=$LASTEXITCODE
+          if ($mec -ne 0) { echo "::error title=frb-meta::exit=$mec"; Select-String -Path cargo-meta.log -Pattern 'error|failed' | Select-Object -First 8 | ForEach-Object { echo "::error title=frb-meta::$($_.Line)" }; Get-Content cargo-meta.log -Tail 3 | ForEach-Object { echo "::error title=frb-meta::$_" } }
           & "$env:USERPROFILE\.cargo\bin\flutter_rust_bridge_codegen.exe" `
             --rust-input ./src/flutter_ffi.rs `
             --dart-output ./flutter/lib/generated_bridge.dart `
             --rust-output ./src/bridge_generated.rs `
             --c-output ./flutter/macos/Runner/bridge_generated.h 2>&1 | Tee-Object -FilePath frb-gen.log
           $ec=1; if ($LASTEXITCODE -eq 0) { $ec=0 }
-          if ($ec -ne 0) { echo "::error title=frb-gen::exit=$ec"; Select-String -Path frb-gen.log -Pattern 'error|panic|failed' | Select-Object -First 8 | ForEach-Object { echo "::error title=frb-gen::$($_.Line)" }; Get-Content frb-gen.log -Tail 4 | ForEach-Object { echo "::error title=frb-gen::$_" } }
+          if ($ec -ne 0) { echo "::error title=frb-gen::exit=$ec"; $cm=(Select-String -Path frb-gen.log -Pattern 'CargoMetadata' | Select-Object -Last 1); if ($cm) { $t=$cm.Line; echo "::error title=frb-gen::tail: $($t.Substring([Math]::Max(0,$t.Length-350)))" }; Select-String -Path frb-gen.log -Pattern 'error|panic|failed' | Select-Object -First 6 | ForEach-Object { echo "::error title=frb-gen::$($_.Line)" }; Get-Content frb-gen.log -Tail 3 | ForEach-Object { echo "::error title=frb-gen::$_" } }
           exit $ec
 
       - name: Build Windows app
@@ -282,7 +290,7 @@ jobs:
         run: brew install create-dmg
 
       - name: Install build tools
-        run: brew install nasm yasm ninja cmake pkg-config
+        run: brew install nasm yasm ninja pkg-config
 
       - name: Cache vcpkg
         id: vcpkg-cache
@@ -304,6 +312,7 @@ jobs:
           cd "${{ runner.temp }}" || cd /tmp
           ls -la "${{ github.workspace }}/vcpkg/vcpkg" > vcpkg-install.log 2>&1 || true
           "${{ github.workspace }}/vcpkg/vcpkg" version >> vcpkg-install.log 2>&1 || true
+          export CMAKE_POLICY_VERSION_MINIMUM=3.5
           "${{ github.workspace }}/vcpkg/vcpkg" install libvpx libyuv opus aom --triplet arm64-osx 2>&1 | tee -a vcpkg-install.log
           ec=${PIPESTATUS[0]}
           if [ "$ec" -ne 0 ]; then echo "::error title=vcpkg::vcpkg exit=$ec"; grep -A3 "CMake Error at" vcpkg-install.log | head -8 | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; grep -inE "error|failed" vcpkg-install.log | head -6 | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; tail -3 vcpkg-install.log | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; fi
@@ -354,13 +363,17 @@ jobs:
         working-directory: client
         run: |
           set +e
+          export CARGO_NET_RETRY=5
+          mok=0
+          for i in 1 2 3; do if cargo metadata --format-version 1 -q > /dev/null 2> cargo-meta.log; then mok=1; break; fi; echo "::error title=frb-meta::cargo metadata attempt $i failed"; sleep 5; done
+          if [ "$mok" -ne 1 ]; then echo "::error title=frb-meta::cargo metadata failed after retries"; grep -inE "error|failed" cargo-meta.log | head -8 | while IFS= read -r l; do echo "::error title=frb-meta::$l"; done || true; tail -3 cargo-meta.log | while IFS= read -r l; do echo "::error title=frb-meta::$l"; done || true; fi
           ~/.cargo/bin/flutter_rust_bridge_codegen \
             --rust-input ./src/flutter_ffi.rs \
             --dart-output ./flutter/lib/generated_bridge.dart \
             --rust-output ./src/bridge_generated.rs \
             --c-output ./flutter/macos/Runner/bridge_generated.h 2>&1 | tee frb-gen.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then echo "::error title=frb-gen::exit=$ec"; grep -inE "error|panic|failed" frb-gen.log | head -8 | while IFS= read -r l; do echo "::error title=frb-gen::$l"; done || true; tail -4 frb-gen.log | while IFS= read -r l; do echo "::error title=frb-gen::$l"; done || true; fi
+          if [ "$ec" -ne 0 ]; then echo "::error title=frb-gen::exit=$ec"; grep "CargoMetadata" frb-gen.log | tail -1 | rev | cut -c1-350 | rev | while IFS= read -r l; do echo "::error title=frb-gen::tail: $l"; done || true; grep -inE "error|panic|failed" frb-gen.log | head -6 | while IFS= read -r l; do echo "::error title=frb-gen::$l"; done || true; tail -3 frb-gen.log | while IFS= read -r l; do echo "::error title=frb-gen::$l"; done || true; fi
           exit $ec
 
       - name: Build macOS .dmg
@@ -481,13 +494,17 @@ jobs:
         working-directory: client
         run: |
           set +e
+          export CARGO_NET_RETRY=5
+          mok=0
+          for i in 1 2 3; do if cargo metadata --format-version 1 -q > /dev/null 2> cargo-meta.log; then mok=1; break; fi; echo "::error title=frb-meta::cargo metadata attempt $i failed"; sleep 5; done
+          if [ "$mok" -ne 1 ]; then echo "::error title=frb-meta::cargo metadata failed after retries"; grep -inE "error|failed" cargo-meta.log | head -8 | while IFS= read -r l; do echo "::error title=frb-meta::$l"; done || true; tail -3 cargo-meta.log | while IFS= read -r l; do echo "::error title=frb-meta::$l"; done || true; fi
           ~/.cargo/bin/flutter_rust_bridge_codegen \
             --rust-input ./src/flutter_ffi.rs \
             --dart-output ./flutter/lib/generated_bridge.dart \
             --rust-output ./src/bridge_generated.rs \
             --c-output ./flutter/macos/Runner/bridge_generated.h 2>&1 | tee frb-gen.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then echo "::error title=frb-gen::exit=$ec"; grep -inE "error|panic|failed" frb-gen.log | head -8 | while IFS= read -r l; do echo "::error title=frb-gen::$l"; done || true; tail -4 frb-gen.log | while IFS= read -r l; do echo "::error title=frb-gen::$l"; done || true; fi
+          if [ "$ec" -ne 0 ]; then echo "::error title=frb-gen::exit=$ec"; grep "CargoMetadata" frb-gen.log | tail -1 | rev | cut -c1-350 | rev | while IFS= read -r l; do echo "::error title=frb-gen::tail: $l"; done || true; grep -inE "error|panic|failed" frb-gen.log | head -6 | while IFS= read -r l; do echo "::error title=frb-gen::$l"; done || true; tail -3 frb-gen.log | while IFS= read -r l; do echo "::error title=frb-gen::$l"; done || true; fi
           exit $ec
 
       - name: Build Rust lib for Android (arm64-v8a)
