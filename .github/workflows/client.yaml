@@ -195,7 +195,21 @@ jobs:
       - name: Install vcpkg packages
         run: |
           echo "VCPKG_ROOT=${{ github.workspace }}\vcpkg" >> $env:GITHUB_ENV
-          if (Test-Path "C:\msys64\usr\bin\pkg-config.exe") { $env:Path = "C:\msys64\usr\bin;$env:Path" }
+          $pkgcfg = Get-Command pkg-config -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $pkgcfg) { $pkgcfg = Get-Command pkgconf -ErrorAction SilentlyContinue | Select-Object -First 1 }
+          if (-not $pkgcfg) {
+            foreach ($d in @("C:\msys64\usr\bin", "C:\msys64\mingw64\bin", "C:\tools\msys64\usr\bin")) {
+              if ((Test-Path (Join-Path $d "pkg-config.exe")) -or (Test-Path (Join-Path $d "pkgconf.exe"))) { $env:Path = "$d;$env:Path"; break }
+            }
+            $pkgcfg = Get-Command pkg-config -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $pkgcfg) { $pkgcfg = Get-Command pkgconf -ErrorAction SilentlyContinue | Select-Object -First 1 }
+          }
+          if (-not $pkgcfg) {
+            choco install -y pkgconfiglite *> $null
+            $env:Path = "C:\ProgramData\chocolatey\bin;$env:Path"
+            $pkgcfg = Get-Command pkg-config -ErrorAction SilentlyContinue | Select-Object -First 1
+          }
+          if ($pkgcfg) { echo "pkg-config found: $($pkgcfg.Source)" } else { echo "::warning title=vcpkg::pkg-config not found on runner" }
           Remove-Item Env:VCPKG_MANIFEST_DIR -ErrorAction SilentlyContinue
           Set-Location $env:RUNNER_TEMP
           Get-Item "${{ github.workspace }}\vcpkg\vcpkg.exe" -ErrorAction SilentlyContinue | Out-File vcpkg-install.log

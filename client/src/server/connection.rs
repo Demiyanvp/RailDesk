@@ -4961,17 +4961,3 @@ mod test {
         assert_eq!(pos.y, 510);
     }
 }
-   retina.on_mouse_event(&mut mouse, 0);
-        assert_eq!(mouse.x, 260);
-        assert_eq!(mouse.y, 260);
-        let pos = CursorPosition {
-            x: 260,
-            y: 260,
-            ..Default::default()
-        };
-        let msg = retina.on_cursor_pos(&pos, 0).unwrap();
-        let pos = msg.cursor_position();
-        assert_eq!(pos.x, 510);
-        assert_eq!(pos.y, 510);
-    }
-}
