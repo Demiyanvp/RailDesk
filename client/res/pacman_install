@@ -1,0 +1,47 @@
+# arg 1:  the new package version
+#pre_install() {
+#}
+
+# arg 1:  the new package version
+post_install() {
+	# do something here
+	cp /usr/share/raildesk/files/raildesk.service /etc/systemd/system/raildesk.service
+	cp /usr/share/raildesk/files/raildesk.desktop /usr/share/applications/
+	cp /usr/share/raildesk/files/raildesk-link.desktop /usr/share/applications/
+	systemctl daemon-reload
+	systemctl enable raildesk
+	systemctl start raildesk
+	update-desktop-database
+}
+
+# arg 1:  the new package version
+# arg 2:  the old package version
+pre_upgrade() {
+    systemctl stop raildesk || true
+}
+
+# arg 1:  the new package version
+# arg 2:  the old package version
+post_upgrade() {
+	cp /usr/share/raildesk/files/raildesk.service /etc/systemd/system/raildesk.service
+	cp /usr/share/raildesk/files/raildesk.desktop /usr/share/applications/
+	cp /usr/share/raildesk/files/raildesk-link.desktop /usr/share/applications/
+	systemctl daemon-reload
+	systemctl enable raildesk
+	systemctl start raildesk
+	update-desktop-database
+}
+
+# arg 1:  the old package version
+pre_remove() {
+	systemctl stop raildesk || true
+	systemctl disable raildesk || true
+	rm /etc/systemd/system/raildesk.service || true
+}
+
+# arg 1:  the old package version
+post_remove() {
+	rm /usr/share/applications/raildesk.desktop || true
+	rm /usr/share/applications/raildesk-link.desktop || true
+	update-desktop-database
+}

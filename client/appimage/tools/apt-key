@@ -1,0 +1,4 @@
+#!/usr/bin/env sh
+# appimage-builder still checks for apt-key, but modern Debian no longer ships it.
+# RailDesk AppImage recipes use allow_unauthenticated, so a no-op shim is enough.
+exit 0

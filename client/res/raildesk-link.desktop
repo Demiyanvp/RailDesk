@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=RailDeskURL Scheme Handler
+NoDisplay=true
+MimeType=x-scheme-handler/raildesk;
+TryExec=raildesk
+Exec=raildesk %u
+Icon=raildesk
+Terminal=false
+Type=Application
+StartupNotify=false

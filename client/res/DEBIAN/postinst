@@ -1,0 +1,29 @@
+#!/bin/bash
+
+set -e
+
+if [ "$1" = configure ]; then
+
+	INITSYS=$(ls -al /proc/1/exe | awk -F' ' '{print $NF}' | awk -F'/' '{print $NF}')
+	ln -f -s /usr/share/raildesk/raildesk /usr/bin/raildesk
+	
+	if [ "systemd" == "$INITSYS" ]; then
+
+		if [ -e /etc/systemd/system/raildesk.service ]; then
+			rm /etc/systemd/system/raildesk.service /usr/lib/systemd/system/raildesk.service /usr/lib/systemd/user/raildesk.service >/dev/null  2>&1
+		fi
+		version=$(python3 -V 2>&1 | grep -Po '(?<=Python )(.+)')
+		parsedVersion=$(echo "${version//./}")
+        mkdir -p /usr/lib/systemd/system/
+		cp /usr/share/raildesk/files/systemd/raildesk.service /usr/lib/systemd/system/raildesk.service
+		# try fix error in Ubuntu 18.04
+		# Failed to reload raildesk.service: Unit raildesk.service is not loaded properly: Exec format error.
+		# /usr/lib/systemd/system/raildesk.service:10: Executable path is not absolute: pkill -f "raildesk --"
+		if [ -e /usr/bin/pkill ]; then
+			sed -i "s|pkill|/usr/bin/pkill|g" /usr/lib/systemd/system/raildesk.service
+		fi
+		systemctl daemon-reload
+		systemctl enable raildesk
+		systemctl start raildesk
+	fi
+fi

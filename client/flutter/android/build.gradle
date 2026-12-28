@@ -1,0 +1,45 @@
+allprojects {
+    repositories {
+        google()
+        jcenter()
+        maven { url 'https://jitpack.io' }
+    }
+
+    configurations.configureEach {
+        resolutionStrategy {
+            force 'androidx.activity:activity:1.9.3'
+            force 'androidx.core:core:1.13.1'
+            force 'androidx.core:core-ktx:1.13.1'
+            force 'androidx.media3:media3-common:1.4.1'
+            force 'androidx.media3:media3-container:1.4.1'
+            force 'androidx.media3:media3-database:1.4.1'
+            force 'androidx.media3:media3-datasource:1.4.1'
+            force 'androidx.media3:media3-decoder:1.4.1'
+            force 'androidx.media3:media3-exoplayer:1.4.1'
+            force 'androidx.media3:media3-exoplayer-dash:1.4.1'
+            force 'androidx.media3:media3-exoplayer-hls:1.4.1'
+            force 'androidx.media3:media3-exoplayer-rtsp:1.4.1'
+            force 'androidx.media3:media3-exoplayer-smoothstreaming:1.4.1'
+            force 'androidx.media3:media3-extractor:1.4.1'
+        }
+    }
+}
+
+rootProject.buildDir = '../build'
+subprojects {
+    project.buildDir = "${rootProject.buildDir}/${project.name}"
+}
+subprojects {
+    afterEvaluate { project ->
+        if (project.plugins.hasPlugin('com.android.application') || project.plugins.hasPlugin('com.android.library')) {
+            project.android.compileSdkVersion 34
+        }
+    }
+}
+subprojects {
+    project.evaluationDependsOn(':app')
+}
+
+tasks.register("clean", Delete) {
+    delete rootProject.buildDir
+}
