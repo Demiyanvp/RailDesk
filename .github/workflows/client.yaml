@@ -78,10 +78,11 @@ jobs:
           set +e
           echo "VCPKG_ROOT=${{ github.workspace }}/vcpkg" >> "$GITHUB_ENV"
           unset VCPKG_MANIFEST_DIR
+          cd "${{ runner.temp }}" || cd /tmp
           ls -la "${{ github.workspace }}/vcpkg" > vcpkg-install.log 2>&1 || true
-          "${{ github.workspace }}/vcpkg/vcpkg" install --no-manifest libvpx libyuv opus aom --triplet x64-linux 2>&1 | tee -a vcpkg-install.log
+          "${{ github.workspace }}/vcpkg/vcpkg" install libvpx libyuv opus aom --triplet x64-linux 2>&1 | tee -a vcpkg-install.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then tail -30 vcpkg-install.log | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done; fi
+          if [ "$ec" -ne 0 ]; then { head -12 vcpkg-install.log; grep -i "error" vcpkg-install.log | head -12; } | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done; fi
           exit $ec
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.75.0
@@ -167,10 +168,11 @@ jobs:
         run: |
           echo "VCPKG_ROOT=${{ github.workspace }}\vcpkg" >> $env:GITHUB_ENV
           Remove-Item Env:VCPKG_MANIFEST_DIR -ErrorAction SilentlyContinue
+          Set-Location $env:RUNNER_TEMP
           Get-ChildItem "${{ github.workspace }}\vcpkg" | Out-File vcpkg-install.log
-          & "${{ github.workspace }}\vcpkg\vcpkg.exe" install --no-manifest libvpx libyuv opus aom --triplet x64-windows-static 2>&1 | Tee-Object -FilePath vcpkg-install.log -Append
+          & "${{ github.workspace }}\vcpkg\vcpkg.exe" install libvpx libyuv opus aom --triplet x64-windows-static 2>&1 | Tee-Object -FilePath vcpkg-install.log -Append
           $ec=$LASTEXITCODE
-          if ($ec -ne 0) { Get-Content vcpkg-install.log -Tail 30 | ForEach-Object { echo "::error title=vcpkg::$_" } }
+          if ($ec -ne 0) { @((Get-Content vcpkg-install.log -TotalCount 12) + (Select-String -Path vcpkg-install.log -Pattern 'error' | Select-Object -First 12 | ForEach-Object { $_.Line })) | ForEach-Object { echo "::error title=vcpkg::$_" } }
           exit $ec
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.75.0
@@ -260,10 +262,11 @@ jobs:
           set +e
           echo "VCPKG_ROOT=${{ github.workspace }}/vcpkg" >> "$GITHUB_ENV"
           unset VCPKG_MANIFEST_DIR
+          cd "${{ runner.temp }}" || cd /tmp
           ls -la "${{ github.workspace }}/vcpkg" > vcpkg-install.log 2>&1 || true
-          "${{ github.workspace }}/vcpkg/vcpkg" install --no-manifest libvpx libyuv opus aom --triplet arm64-osx 2>&1 | tee -a vcpkg-install.log
+          "${{ github.workspace }}/vcpkg/vcpkg" install libvpx libyuv opus aom --triplet arm64-osx 2>&1 | tee -a vcpkg-install.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then tail -30 vcpkg-install.log | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done; fi
+          if [ "$ec" -ne 0 ]; then { head -12 vcpkg-install.log; grep -i "error" vcpkg-install.log | head -12; } | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done; fi
           exit $ec
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.75.0
@@ -357,10 +360,11 @@ jobs:
           echo "VCPKG_ROOT=${{ github.workspace }}/vcpkg" >> "$GITHUB_ENV"
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/25.2.9519653"
           unset VCPKG_MANIFEST_DIR
+          cd "${{ runner.temp }}" || cd /tmp
           ls -la "${{ github.workspace }}/vcpkg" > vcpkg-install.log 2>&1 || true
-          "${{ github.workspace }}/vcpkg/vcpkg" install --no-manifest libvpx libyuv opus aom oboe libjpeg-turbo --triplet arm64-android 2>&1 | tee -a vcpkg-install.log
+          "${{ github.workspace }}/vcpkg/vcpkg" install libvpx libyuv opus aom oboe libjpeg-turbo --triplet arm64-android 2>&1 | tee -a vcpkg-install.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then tail -30 vcpkg-install.log | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done; fi
+          if [ "$ec" -ne 0 ]; then { head -12 vcpkg-install.log; grep -i "error" vcpkg-install.log | head -12; } | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done; fi
           exit $ec
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.75.0
