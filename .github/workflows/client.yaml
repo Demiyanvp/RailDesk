@@ -90,7 +90,7 @@ jobs:
           "${{ github.workspace }}/vcpkg/vcpkg" version >> vcpkg-install.log 2>&1 || true
           "${{ github.workspace }}/vcpkg/vcpkg" install libvpx libyuv opus aom --triplet x64-linux 2>&1 | tee -a vcpkg-install.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then echo "::error title=vcpkg::vcpkg exit=$ec"; grep -inE "error|failed" vcpkg-install.log | head -8 | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; tail -4 vcpkg-install.log | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; fi
+          if [ "$ec" -ne 0 ]; then echo "::error title=vcpkg::vcpkg exit=$ec"; grep -A3 "CMake Error at" vcpkg-install.log | head -8 | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; grep -inE "error|failed" vcpkg-install.log | head -6 | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; tail -3 vcpkg-install.log | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; fi
           exit $ec
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.75.0
@@ -270,6 +270,9 @@ jobs:
       - name: Install create-dmg
         run: brew install create-dmg
 
+      - name: Install build tools
+        run: brew install nasm yasm ninja cmake pkg-config
+
       - name: Cache vcpkg
         id: vcpkg-cache
         uses: actions/cache@v4
@@ -292,7 +295,7 @@ jobs:
           "${{ github.workspace }}/vcpkg/vcpkg" version >> vcpkg-install.log 2>&1 || true
           "${{ github.workspace }}/vcpkg/vcpkg" install libvpx libyuv opus aom --triplet arm64-osx 2>&1 | tee -a vcpkg-install.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then echo "::error title=vcpkg::vcpkg exit=$ec"; grep -inE "error|failed" vcpkg-install.log | head -8 | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; tail -4 vcpkg-install.log | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; fi
+          if [ "$ec" -ne 0 ]; then echo "::error title=vcpkg::vcpkg exit=$ec"; grep -A3 "CMake Error at" vcpkg-install.log | head -8 | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; grep -inE "error|failed" vcpkg-install.log | head -6 | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; tail -3 vcpkg-install.log | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; fi
           exit $ec
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.75.0
@@ -375,6 +378,11 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-34 build-tools;34.0.0 ndk;25.2.9519653'
 
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nasm yasm cmake ninja-build
+
       - name: Cache vcpkg
         id: vcpkg-cache
         uses: actions/cache@v4
@@ -398,7 +406,7 @@ jobs:
           "${{ github.workspace }}/vcpkg/vcpkg" version >> vcpkg-install.log 2>&1 || true
           "${{ github.workspace }}/vcpkg/vcpkg" install libvpx libyuv opus aom oboe libjpeg-turbo --triplet arm64-android 2>&1 | tee -a vcpkg-install.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then echo "::error title=vcpkg::vcpkg exit=$ec"; grep -inE "error|failed" vcpkg-install.log | head -8 | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; tail -4 vcpkg-install.log | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; fi
+          if [ "$ec" -ne 0 ]; then echo "::error title=vcpkg::vcpkg exit=$ec"; grep -A3 "CMake Error at" vcpkg-install.log | head -8 | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; grep -inE "error|failed" vcpkg-install.log | head -6 | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; tail -3 vcpkg-install.log | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; fi
           exit $ec
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.75.0
