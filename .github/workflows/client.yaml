@@ -90,7 +90,7 @@ jobs:
           "${{ github.workspace }}/vcpkg/vcpkg" version >> vcpkg-install.log 2>&1 || true
           "${{ github.workspace }}/vcpkg/vcpkg" install libvpx libyuv opus aom --triplet x64-linux 2>&1 | tee -a vcpkg-install.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then { head -25 vcpkg-install.log; grep -i "error" vcpkg-install.log | head -10; } | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done; fi
+          if [ "$ec" -ne 0 ]; then echo "::error title=vcpkg::vcpkg exit=$ec"; grep -inE "error|failed" vcpkg-install.log | head -8 | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; tail -4 vcpkg-install.log | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; fi
           exit $ec
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.75.0
@@ -124,7 +124,7 @@ jobs:
         shell: bash
         run: |
           echo "::error title=codegen-install::rustc=$(rustc --version 2>/dev/null)"
-          tail -15 frb-install.log 2>/dev/null | while IFS= read -r l; do echo "::error title=codegen-install::$l"; done || true
+          { grep -iE "error|failed" frb-install.log 2>/dev/null | head -8; tail -4 frb-install.log 2>/dev/null; } | while IFS= read -r l; do echo "::error title=codegen-install::$l"; done || true
 
 
 
@@ -178,7 +178,9 @@ jobs:
         if: steps.vcpkg-cache.outputs.cache-hit != 'true'
         run: |
           git clone --branch 2023.10.19 --depth=1 https://github.com/microsoft/vcpkg "${{ github.workspace }}\vcpkg"
-          & "${{ github.workspace }}\vcpkg\bootstrap-vcpkg.ps1" -disableMetrics
+          & "${{ github.workspace }}\vcpkg\bootstrap-vcpkg.bat" -disableMetrics
+          if ($LASTEXITCODE -ne 0) { echo "::error title=vcpkg-bootstrap::bootstrap-vcpkg.bat exit=$LASTEXITCODE"; exit $LASTEXITCODE }
+          if (-not (Test-Path "${{ github.workspace }}\vcpkg\vcpkg.exe")) { echo "::error title=vcpkg-bootstrap::vcpkg.exe missing after bootstrap"; exit 1 }
       - name: Install vcpkg packages
         run: |
           echo "VCPKG_ROOT=${{ github.workspace }}\vcpkg" >> $env:GITHUB_ENV
@@ -188,7 +190,7 @@ jobs:
           & "${{ github.workspace }}\vcpkg\vcpkg.exe" version 2>&1 | Tee-Object -FilePath vcpkg-install.log -Append
           & "${{ github.workspace }}\vcpkg\vcpkg.exe" install libvpx libyuv opus aom --triplet x64-windows-static 2>&1 | Tee-Object -FilePath vcpkg-install.log -Append
           $ec=1; if ($LASTEXITCODE -eq 0) { $ec=0 }
-          if ($ec -ne 0) { @((Get-Content vcpkg-install.log -TotalCount 25) + (Select-String -Path vcpkg-install.log -Pattern 'error' | Select-Object -First 10 | ForEach-Object { $_.Line })) | ForEach-Object { echo "::error title=vcpkg::$_" } }
+          if ($ec -ne 0) { echo "::error title=vcpkg::vcpkg exit=$ec"; Select-String -Path vcpkg-install.log -Pattern 'error|failed' | Select-Object -First 8 | ForEach-Object { echo "::error title=vcpkg::$($_.Line)" }; Get-Content vcpkg-install.log -Tail 4 | ForEach-Object { echo "::error title=vcpkg::$_" } }
           exit $ec
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.75.0
@@ -222,7 +224,7 @@ jobs:
         shell: bash
         run: |
           echo "::error title=codegen-install::rustc=$(rustc --version 2>/dev/null)"
-          tail -15 frb-install.log 2>/dev/null | while IFS= read -r l; do echo "::error title=codegen-install::$l"; done || true
+          { grep -iE "error|failed" frb-install.log 2>/dev/null | head -8; tail -4 frb-install.log 2>/dev/null; } | while IFS= read -r l; do echo "::error title=codegen-install::$l"; done || true
 
 
 
@@ -290,7 +292,7 @@ jobs:
           "${{ github.workspace }}/vcpkg/vcpkg" version >> vcpkg-install.log 2>&1 || true
           "${{ github.workspace }}/vcpkg/vcpkg" install libvpx libyuv opus aom --triplet arm64-osx 2>&1 | tee -a vcpkg-install.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then { head -25 vcpkg-install.log; grep -i "error" vcpkg-install.log | head -10; } | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done; fi
+          if [ "$ec" -ne 0 ]; then echo "::error title=vcpkg::vcpkg exit=$ec"; grep -inE "error|failed" vcpkg-install.log | head -8 | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; tail -4 vcpkg-install.log | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; fi
           exit $ec
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.75.0
@@ -324,7 +326,7 @@ jobs:
         shell: bash
         run: |
           echo "::error title=codegen-install::rustc=$(rustc --version 2>/dev/null)"
-          tail -15 frb-install.log 2>/dev/null | while IFS= read -r l; do echo "::error title=codegen-install::$l"; done || true
+          { grep -iE "error|failed" frb-install.log 2>/dev/null | head -8; tail -4 frb-install.log 2>/dev/null; } | while IFS= read -r l; do echo "::error title=codegen-install::$l"; done || true
 
 
 
@@ -396,7 +398,7 @@ jobs:
           "${{ github.workspace }}/vcpkg/vcpkg" version >> vcpkg-install.log 2>&1 || true
           "${{ github.workspace }}/vcpkg/vcpkg" install libvpx libyuv opus aom oboe libjpeg-turbo --triplet arm64-android 2>&1 | tee -a vcpkg-install.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then { head -25 vcpkg-install.log; grep -i "error" vcpkg-install.log | head -10; } | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done; fi
+          if [ "$ec" -ne 0 ]; then echo "::error title=vcpkg::vcpkg exit=$ec"; grep -inE "error|failed" vcpkg-install.log | head -8 | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; tail -4 vcpkg-install.log | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; fi
           exit $ec
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.75.0
@@ -429,7 +431,7 @@ jobs:
         shell: bash
         run: |
           echo "::error title=codegen-install::rustc=$(rustc --version 2>/dev/null)"
-          tail -15 frb-install.log 2>/dev/null | while IFS= read -r l; do echo "::error title=codegen-install::$l"; done || true
+          { grep -iE "error|failed" frb-install.log 2>/dev/null | head -8; tail -4 frb-install.log 2>/dev/null; } | while IFS= read -r l; do echo "::error title=codegen-install::$l"; done || true
 
 
 
