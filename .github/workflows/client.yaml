@@ -68,21 +68,29 @@ jobs:
             exit 1
           fi
 
-      - name: Setup vcpkg
-        uses: lukka/run-vcpkg@v11
+      - name: Cache vcpkg
+        id: vcpkg-cache
+        uses: actions/cache@v4
         with:
-          vcpkgGitCommitId: '8eb57355a4ffb410a2e94c07b4dca2dffbee8e50'
-          doNotCache: false
+          path: ${{ github.workspace }}/vcpkg
+          key: vcpkg-2023.10.19-${{ runner.os }}-${{ runner.arch }}-v1
+
+      - name: Bootstrap vcpkg
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
+        run: |
+          git clone --branch 2023.10.19 --depth=1 https://github.com/microsoft/vcpkg "${{ github.workspace }}/vcpkg"
+          "${{ github.workspace }}/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
       - name: Install vcpkg packages
         run: |
           set +e
           echo "VCPKG_ROOT=${{ github.workspace }}/vcpkg" >> "$GITHUB_ENV"
           unset VCPKG_MANIFEST_DIR
           cd "${{ runner.temp }}" || cd /tmp
-          ls -la "${{ github.workspace }}/vcpkg" > vcpkg-install.log 2>&1 || true
+          ls -la "${{ github.workspace }}/vcpkg/vcpkg" > vcpkg-install.log 2>&1 || true
+          "${{ github.workspace }}/vcpkg/vcpkg" version >> vcpkg-install.log 2>&1 || true
           "${{ github.workspace }}/vcpkg/vcpkg" install libvpx libyuv opus aom --triplet x64-linux 2>&1 | tee -a vcpkg-install.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then { head -12 vcpkg-install.log; grep -i "error" vcpkg-install.log | head -12; } | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done; fi
+          if [ "$ec" -ne 0 ]; then { head -25 vcpkg-install.log; grep -i "error" vcpkg-install.log | head -10; } | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done; fi
           exit $ec
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.75.0
@@ -159,20 +167,28 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Setup vcpkg
-        uses: lukka/run-vcpkg@v11
+      - name: Cache vcpkg
+        id: vcpkg-cache
+        uses: actions/cache@v4
         with:
-          vcpkgGitCommitId: '8eb57355a4ffb410a2e94c07b4dca2dffbee8e50'
-          doNotCache: false
+          path: ${{ github.workspace }}/vcpkg
+          key: vcpkg-2023.10.19-${{ runner.os }}-${{ runner.arch }}-v1
+
+      - name: Bootstrap vcpkg
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
+        run: |
+          git clone --branch 2023.10.19 --depth=1 https://github.com/microsoft/vcpkg "${{ github.workspace }}\vcpkg"
+          & "${{ github.workspace }}\vcpkg\bootstrap-vcpkg.ps1" -disableMetrics
       - name: Install vcpkg packages
         run: |
           echo "VCPKG_ROOT=${{ github.workspace }}\vcpkg" >> $env:GITHUB_ENV
           Remove-Item Env:VCPKG_MANIFEST_DIR -ErrorAction SilentlyContinue
           Set-Location $env:RUNNER_TEMP
-          Get-ChildItem "${{ github.workspace }}\vcpkg" | Out-File vcpkg-install.log
+          Get-Item "${{ github.workspace }}\vcpkg\vcpkg.exe" -ErrorAction SilentlyContinue | Out-File vcpkg-install.log
+          & "${{ github.workspace }}\vcpkg\vcpkg.exe" version 2>&1 | Tee-Object -FilePath vcpkg-install.log -Append
           & "${{ github.workspace }}\vcpkg\vcpkg.exe" install libvpx libyuv opus aom --triplet x64-windows-static 2>&1 | Tee-Object -FilePath vcpkg-install.log -Append
-          $ec=$LASTEXITCODE
-          if ($ec -ne 0) { @((Get-Content vcpkg-install.log -TotalCount 12) + (Select-String -Path vcpkg-install.log -Pattern 'error' | Select-Object -First 12 | ForEach-Object { $_.Line })) | ForEach-Object { echo "::error title=vcpkg::$_" } }
+          $ec=1; if ($LASTEXITCODE -eq 0) { $ec=0 }
+          if ($ec -ne 0) { @((Get-Content vcpkg-install.log -TotalCount 25) + (Select-String -Path vcpkg-install.log -Pattern 'error' | Select-Object -First 10 | ForEach-Object { $_.Line })) | ForEach-Object { echo "::error title=vcpkg::$_" } }
           exit $ec
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.75.0
@@ -252,21 +268,29 @@ jobs:
       - name: Install create-dmg
         run: brew install create-dmg
 
-      - name: Setup vcpkg
-        uses: lukka/run-vcpkg@v11
+      - name: Cache vcpkg
+        id: vcpkg-cache
+        uses: actions/cache@v4
         with:
-          vcpkgGitCommitId: '8eb57355a4ffb410a2e94c07b4dca2dffbee8e50'
-          doNotCache: false
+          path: ${{ github.workspace }}/vcpkg
+          key: vcpkg-2023.10.19-${{ runner.os }}-${{ runner.arch }}-v1
+
+      - name: Bootstrap vcpkg
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
+        run: |
+          git clone --branch 2023.10.19 --depth=1 https://github.com/microsoft/vcpkg "${{ github.workspace }}/vcpkg"
+          "${{ github.workspace }}/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
       - name: Install vcpkg packages
         run: |
           set +e
           echo "VCPKG_ROOT=${{ github.workspace }}/vcpkg" >> "$GITHUB_ENV"
           unset VCPKG_MANIFEST_DIR
           cd "${{ runner.temp }}" || cd /tmp
-          ls -la "${{ github.workspace }}/vcpkg" > vcpkg-install.log 2>&1 || true
+          ls -la "${{ github.workspace }}/vcpkg/vcpkg" > vcpkg-install.log 2>&1 || true
+          "${{ github.workspace }}/vcpkg/vcpkg" version >> vcpkg-install.log 2>&1 || true
           "${{ github.workspace }}/vcpkg/vcpkg" install libvpx libyuv opus aom --triplet arm64-osx 2>&1 | tee -a vcpkg-install.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then { head -12 vcpkg-install.log; grep -i "error" vcpkg-install.log | head -12; } | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done; fi
+          if [ "$ec" -ne 0 ]; then { head -25 vcpkg-install.log; grep -i "error" vcpkg-install.log | head -10; } | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done; fi
           exit $ec
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.75.0
@@ -349,11 +373,18 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-34 build-tools;34.0.0 ndk;25.2.9519653'
 
-      - name: Setup vcpkg
-        uses: lukka/run-vcpkg@v11
+      - name: Cache vcpkg
+        id: vcpkg-cache
+        uses: actions/cache@v4
         with:
-          vcpkgGitCommitId: '8eb57355a4ffb410a2e94c07b4dca2dffbee8e50'
-          doNotCache: false
+          path: ${{ github.workspace }}/vcpkg
+          key: vcpkg-2023.10.19-${{ runner.os }}-${{ runner.arch }}-v1
+
+      - name: Bootstrap vcpkg
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
+        run: |
+          git clone --branch 2023.10.19 --depth=1 https://github.com/microsoft/vcpkg "${{ github.workspace }}/vcpkg"
+          "${{ github.workspace }}/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
       - name: Install vcpkg packages
         run: |
           set +e
@@ -361,10 +392,11 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/25.2.9519653"
           unset VCPKG_MANIFEST_DIR
           cd "${{ runner.temp }}" || cd /tmp
-          ls -la "${{ github.workspace }}/vcpkg" > vcpkg-install.log 2>&1 || true
+          ls -la "${{ github.workspace }}/vcpkg/vcpkg" > vcpkg-install.log 2>&1 || true
+          "${{ github.workspace }}/vcpkg/vcpkg" version >> vcpkg-install.log 2>&1 || true
           "${{ github.workspace }}/vcpkg/vcpkg" install libvpx libyuv opus aom oboe libjpeg-turbo --triplet arm64-android 2>&1 | tee -a vcpkg-install.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then { head -12 vcpkg-install.log; grep -i "error" vcpkg-install.log | head -12; } | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done; fi
+          if [ "$ec" -ne 0 ]; then { head -25 vcpkg-install.log; grep -i "error" vcpkg-install.log | head -10; } | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done; fi
           exit $ec
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.75.0
