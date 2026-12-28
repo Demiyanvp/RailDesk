@@ -36,7 +36,7 @@ use std::{
     collections::HashMap,
     ops::{Deref, DerefMut},
     sync::{
-        atomic::{AtomicI64, Ordering},
+        atomic::{AtomicI64, AtomicU64, Ordering},
         RwLock,
     },
 };
@@ -62,6 +62,8 @@ pub struct Client {
     pub from_switch: bool,
     pub in_voice_call: bool,
     pub incoming_voice_call: bool,
+    pub host_reclaimed: bool,
+    pub show_operator_cursor: bool,
     #[serde(skip)]
     #[cfg(not(any(target_os = "ios")))]
     tx: UnboundedSender<Data>,
@@ -87,6 +89,29 @@ lazy_static::lazy_static! {
 }
 
 static CLICK_TIME: AtomicI64 = AtomicI64::new(0);
+
+/// Bumped whenever the serialized clients state changes, so the Dart
+/// side can poll for permission state changes (not only length changes).
+static CLIENTS_STATE_VERSION: AtomicU64 = AtomicU64::new(0);
+static LAST_SENT_CLIENTS_STATE_VERSION: AtomicU64 = AtomicU64::new(0);
+
+pub fn bump_clients_state_version() {
+    CLIENTS_STATE_VERSION.fetch_add(1, Ordering::SeqCst);
+}
+
+/// Return the clients state JSON if it changed since the last call
+/// (or the client count differs from `length`), otherwise `None`.
+pub fn take_clients_state_if_changed(length: usize) -> Option<String> {
+    let version = CLIENTS_STATE_VERSION.load(Ordering::SeqCst);
+    if length != get_clients_length()
+        || version != LAST_SENT_CLIENTS_STATE_VERSION.load(Ordering::SeqCst)
+    {
+        LAST_SENT_CLIENTS_STATE_VERSION.store(version, Ordering::SeqCst);
+        Some(get_clients_state())
+    } else {
+        None
+    }
+}
 
 #[derive(Clone)]
 pub struct ConnectionManager<T: InvokeUiCM> {
@@ -168,13 +193,41 @@ impl<T: InvokeUiCM> ConnectionManager<T> {
             tx,
             in_voice_call: false,
             incoming_voice_call: false,
+            host_reclaimed: false,
+            show_operator_cursor: option2bool(
+                OPTION_SHOW_OPERATOR_CURSOR_AT_HOST,
+                &Config::get_option(OPTION_SHOW_OPERATOR_CURSOR_AT_HOST),
+            ),
         };
         CLIENTS
             .write()
             .unwrap()
             .retain(|_, c| !(c.disconnected && c.peer_id == client.peer_id));
         CLIENTS.write().unwrap().insert(id, client.clone());
+        bump_clients_state_version();
         self.ui_handler.add_connection(&client);
+    }
+
+    fn update_permission_state(&self, id: i32, name: &str, enabled: bool) {
+        let client_opt = {
+            let mut clients = CLIENTS.write().unwrap();
+            match clients.get_mut(&id) {
+                Some(c) => {
+                    match name {
+                        "keyboard" => c.keyboard = enabled,
+                        "host_reclaimed" => c.host_reclaimed = enabled,
+                        "show_operator_cursor" => c.show_operator_cursor = enabled,
+                        _ => {}
+                    }
+                    Some(c.clone())
+                }
+                None => None,
+            }
+        };
+        bump_clients_state_version();
+        if let Some(client) = client_opt {
+            self.ui_handler.add_connection(&client);
+        }
     }
 
     #[inline]
@@ -220,6 +273,7 @@ impl<T: InvokeUiCM> ConnectionManager<T> {
             }
         }
 
+        bump_clients_state_version();
         self.ui_handler.remove_connection(id, close);
     }
 
@@ -276,6 +330,7 @@ pub fn authorize(id: i32) {
         client.authorized = true;
         allow_err!(client.tx.send(Data::Authorize));
     };
+    bump_clients_state_version();
 }
 
 #[inline]
@@ -500,6 +555,9 @@ impl<T: InvokeUiCM> IpcTaskRunner<T> {
                                 }
                                 Data::CloseVoiceCall(reason) => {
                                     self.cm.voice_call_closed(self.conn_id, reason.as_str());
+                                }
+                                Data::PermissionStateChanged { id, name, enabled } => {
+                                    self.cm.update_permission_state(id, &name, enabled);
                                 }
                                 #[cfg(target_os = "windows")]
                                 Data::ClipboardNonFile(_) => {

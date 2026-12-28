@@ -15,6 +15,7 @@ import 'package:get/get.dart';
 import '../../models/model.dart';
 import '../../models/platform_model.dart';
 import '../common.dart';
+import '../common/shared_state.dart';
 import '../consts.dart';
 
 /// Mouse button enum.
@@ -371,6 +372,16 @@ class InputModel {
   String get id => parent.target?.id ?? '';
   String? get peerPlatform => parent.target?.ffiModel.pi.platform;
   bool get isViewOnly => parent.target!.ffiModel.viewOnly;
+  // When enabled, mouse movements are still sent to the host in
+  // view-only mode so the host can draw a "ghost" cursor (pointing
+  // without control). Buttons and keys remain blocked.
+  bool get showCursorAtHost {
+    try {
+      return ShowCursorAtHostState.find(id).value;
+    } catch (_) {
+      return false;
+    }
+  }
   double get devicePixelRatio => parent.target!.canvasModel.devicePixelRatio;
   bool get isViewCamera => parent.target!.connType == ConnType.viewCamera;
   int get trackpadSpeed => _trackpadSpeed;
@@ -891,7 +902,7 @@ class InputModel {
 
   void onPointHoverImage(PointerHoverEvent e) {
     _stopFling = true;
-    if (isViewOnly) return;
+    if (isViewOnly && !showCursorAtHost) return;
     if (!_isDesktopMousePointer(e.kind)) return;
     _markPhysicalMousePointer();
     handleMouse(_getMouseEvent(e, _kMouseEventMove), e.position);

@@ -343,6 +343,9 @@ impl Connection {
         let (tx_video, mut rx_video) = mpsc::unbounded_channel::<(Instant, Arc<Message>)>();
         let (tx_input, _rx_input) = std_mpsc::channel();
         let (tx_from_authed, mut rx_from_authed) = mpsc::unbounded_channel::<ipc::Data>();
+        let (tx_host_control, mut rx_host_control) =
+            mpsc::unbounded_channel::<super::host_control::HostControlEvent>();
+        super::host_control::register(id, tx_host_control);
         let mut hbbs_rx = crate::hbbs_http::sync::signal_receiver();
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         let (tx_cm_stream_ready, _rx_cm_stream_ready) = mpsc::channel(1);
@@ -392,6 +395,14 @@ impl Connection {
             network_delay: 0,
             lock_after_session_end: false,
             show_remote_cursor: false,
+            host_reclaimed: false,
+            show_operator_cursor: config::option2bool(
+                keys::OPTION_SHOW_OPERATOR_CURSOR_AT_HOST,
+                &Config::get_option(keys::OPTION_SHOW_OPERATOR_CURSOR_AT_HOST),
+            ),
+            peer_show_cursor_at_host: false,
+            block_input_active: false,
+            operator_cursor_shown: false,
             follow_remote_cursor: false,
             follow_remote_window: false,
             multi_ui_session: false,
@@ -521,6 +532,16 @@ impl Connection {
             tokio::select! {
                 // biased; // video has higher priority // causing test_delay_timer failed while transferring big file
 
+                Some(ev) = rx_host_control.recv() => {
+                    match ev {
+                        super::host_control::HostControlEvent::LocalInput => {
+                            conn.on_local_input().await;
+                        }
+                        super::host_control::HostControlEvent::ToggleControl => {
+                            conn.toggle_host_reclaim().await;
+                        }
+                    }
+                }
                 Some(data) = rx_from_cm.recv() => {
                     match data {
                         ipc::Data::Authorize => {
@@ -559,21 +580,25 @@ impl Connection {
                             log::info!("Change permission {} -> {}", name, enabled);
                             if &name == "keyboard" {
                                 conn.keyboard = enabled;
-                                conn.send_permission(Permission::Keyboard, enabled).await;
-                                if let Some(s) = conn.server.upgrade() {
-                                    s.write().unwrap().subscribe(
-                                        super::clipboard_service::NAME,
-                                        conn.inner.clone(), conn.can_sub_clipboard_service());
-                                    #[cfg(feature = "unix-file-copy-paste")]
-                                    s.write().unwrap().subscribe(
-                                        super::clipboard_service::FILE_NAME,
-                                        conn.inner.clone(),
-                                        conn.can_sub_file_clipboard_service(),
-                                    );
-                                    s.write().unwrap().subscribe(
-                                        NAME_CURSOR,
-                                        conn.inner.clone(), enabled || conn.show_remote_cursor);
+                                if enabled {
+                                    // Granting the permission also gives
+                                    // control back to the peer.
+                                    conn.host_reclaimed = false;
                                 }
+                                conn.apply_keyboard_effective_state().await;
+                                conn.notify_permission_state(
+                                    "host_reclaimed",
+                                    conn.host_reclaimed,
+                                )
+                                .await;
+                            } else if &name == "host_reclaim" {
+                                conn.set_host_reclaimed(enabled).await;
+                            } else if &name == "operator_cursor" {
+                                conn.show_operator_cursor = enabled;
+                                if !enabled {
+                                    conn.hide_operator_cursor_ghost();
+                                }
+                                conn.notify_permission_state("operator_cursor", enabled).await;
                             } else if &name == "clipboard" {
                                 conn.clipboard = enabled;
                                 conn.send_permission(Permission::Clipboard, enabled).await;
@@ -923,6 +948,8 @@ impl Connection {
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             try_stop_record_cursor_pos();
         }
+        super::host_control::unregister(id);
+        super::operator_cursor::hide_operator_cursor(id);
         conn.on_close("End", true).await;
         log::info!("#{} connection loop exited", id);
     }
@@ -1637,6 +1664,7 @@ impl Connection {
                 let mut s = s.write().unwrap();
                 #[cfg(not(any(target_os = "android", target_os = "ios")))]
                 let _h = try_start_record_cursor_pos();
+                super::host_control::ensure_started();
                 self.auto_disconnect_timer = Self::get_auto_disconenct_timer();
                 s.try_add_primay_video_service();
                 s.add_connection(self.inner.clone(), &noperms);
@@ -1693,7 +1721,111 @@ impl Connection {
     }
 
     fn peer_keyboard_enabled(&self) -> bool {
-        self.keyboard && !self.disable_keyboard
+        self.keyboard && !self.disable_keyboard && !self.host_reclaimed
+    }
+
+    /// Keyboard permission as reported to the peer (host permission minus
+    /// a local reclaim). The peer's own `disable_keyboard` (view-only) is
+    /// intentionally not folded in here.
+    fn keyboard_permission_for_peer(&self) -> bool {
+        self.keyboard && !self.host_reclaimed
+    }
+
+    async fn notify_permission_state(&mut self, name: &str, enabled: bool) {
+        self.send_to_cm(ipc::Data::PermissionStateChanged {
+            id: self.inner.id(),
+            name: name.to_owned(),
+            enabled,
+        });
+    }
+
+    async fn apply_keyboard_effective_state(&mut self) {
+        let for_peer = self.keyboard_permission_for_peer();
+        self.send_permission(Permission::Keyboard, for_peer).await;
+        if let Some(s) = self.server.upgrade() {
+            s.write().unwrap().subscribe(
+                super::clipboard_service::NAME,
+                self.inner.clone(),
+                self.can_sub_clipboard_service(),
+            );
+            #[cfg(feature = "unix-file-copy-paste")]
+            s.write().unwrap().subscribe(
+                super::clipboard_service::FILE_NAME,
+                self.inner.clone(),
+                self.can_sub_file_clipboard_service(),
+            );
+            s.write().unwrap().subscribe(
+                NAME_CURSOR,
+                self.inner.clone(),
+                self.peer_keyboard_enabled() || self.show_remote_cursor,
+            );
+        }
+        self.notify_permission_state("keyboard", for_peer).await;
+    }
+
+    async fn set_host_reclaimed(&mut self, reclaimed: bool) {
+        if self.host_reclaimed == reclaimed {
+            return;
+        }
+        self.host_reclaimed = reclaimed;
+        log::info!("#{} host_reclaimed -> {}", self.inner.id(), reclaimed);
+        self.apply_keyboard_effective_state().await;
+        self.notify_permission_state("host_reclaimed", reclaimed).await;
+        if reclaimed {
+            self.hide_operator_cursor_ghost();
+        }
+    }
+
+    async fn on_local_input(&mut self) {
+        if !self.is_remote() || !self.authorized || self.host_reclaimed {
+            return;
+        }
+        if !self.peer_keyboard_enabled() || self.block_input_active {
+            return;
+        }
+        if privacy_mode::is_in_privacy_mode() {
+            return;
+        }
+        if !config::option2bool(
+            keys::OPTION_HOST_TAKEOVER_ON_LOCAL_INPUT,
+            &Config::get_option(keys::OPTION_HOST_TAKEOVER_ON_LOCAL_INPUT),
+        ) {
+            return;
+        }
+        log::info!(
+            "#{} local input detected, reclaiming control from peer",
+            self.inner.id()
+        );
+        self.set_host_reclaimed(true).await;
+    }
+
+    async fn toggle_host_reclaim(&mut self) {
+        if !self.is_remote() || !self.authorized {
+            return;
+        }
+        let target = !self.host_reclaimed;
+        log::info!(
+            "#{} host control toggled by hotkey -> host_reclaimed={}",
+            self.inner.id(),
+            target
+        );
+        self.set_host_reclaimed(target).await;
+    }
+
+    fn ghost_enabled(&self) -> bool {
+        self.show_operator_cursor && !self.peer_keyboard_enabled()
+    }
+
+    fn hide_operator_cursor_ghost(&mut self) {
+        if self.operator_cursor_shown {
+            self.operator_cursor_shown = false;
+            super::operator_cursor::hide_operator_cursor(self.inner.id());
+        }
+    }
+
+    fn show_operator_cursor_ghost(&mut self, x: i32, y: i32) {
+        self.operator_cursor_shown = true;
+        super::operator_cursor::show_operator_cursor(self.inner.id(), x, y);
     }
 
     fn clipboard_enabled(&self) -> bool {
@@ -2281,7 +2413,10 @@ impl Connection {
                         }
                         #[cfg(target_os = "macos")]
                         self.retina.on_mouse_event(&mut me, self.display_idx);
+                        self.hide_operator_cursor_ghost();
                         self.input_mouse(me, self.inner.id());
+                    } else if self.ghost_enabled() && is_mouse_move_mask(me.mask) {
+                        self.show_operator_cursor_ghost(me.x, me.y);
                     }
                     self.update_auto_disconnect_timer();
                 }
@@ -2320,7 +2455,20 @@ impl Connection {
                     #[cfg(not(any(target_os = "android", target_os = "ios")))]
                     if self.peer_keyboard_enabled() {
                         MOUSE_MOVE_TIME.store(get_time(), Ordering::SeqCst);
+                        self.hide_operator_cursor_ghost();
                         self.input_pointer(pde, self.inner.id());
+                    } else if self.ghost_enabled() {
+                        let pos = match &pde.union {
+                            Some(pointer_device_event::Union::TouchEvent(te)) => match &te.union {
+                                Some(touch_event::Union::PanStart(p)) => Some((p.x, p.y)),
+                                Some(touch_event::Union::PanUpdate(p)) => Some((p.x, p.y)),
+                                _ => None,
+                            },
+                            _ => None,
+                        };
+                        if let Some((x, y)) = pos {
+                            self.show_operator_cursor_ghost(x, y);
+                        }
                     }
                     self.update_auto_disconnect_timer();
                 }
@@ -3464,6 +3612,17 @@ impl Connection {
             }
         }
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        if let Ok(q) = o.show_cursor_at_host.enum_value() {
+            if q != BoolOption::NotSet {
+                self.peer_show_cursor_at_host = q == BoolOption::Yes;
+                log::info!(
+                    "#{} peer show_cursor_at_host -> {}",
+                    self.inner.id(),
+                    self.peer_show_cursor_at_host
+                );
+            }
+        }
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         if let Ok(q) = o.follow_remote_cursor.enum_value() {
             if q != BoolOption::NotSet {
                 self.follow_remote_cursor = q == BoolOption::Yes;
@@ -3582,9 +3741,11 @@ impl Connection {
             if self.keyboard && self.block_input {
                 match q {
                     BoolOption::Yes => {
+                        self.block_input_active = true;
                         self.tx_input.send(MessageInput::BlockOn).ok();
                     }
                     BoolOption::No => {
+                        self.block_input_active = false;
                         self.tx_input.send(MessageInput::BlockOff).ok();
                     }
                     _ => {}
@@ -4787,6 +4948,20 @@ mod test {
             ..Default::default()
         };
         retina.on_mouse_event(&mut mouse, 0);
+        assert_eq!(mouse.x, 260);
+        assert_eq!(mouse.y, 260);
+        let pos = CursorPosition {
+            x: 260,
+            y: 260,
+            ..Default::default()
+        };
+        let msg = retina.on_cursor_pos(&pos, 0).unwrap();
+        let pos = msg.cursor_position();
+        assert_eq!(pos.x, 510);
+        assert_eq!(pos.y, 510);
+    }
+}
+   retina.on_mouse_event(&mut mouse, 0);
         assert_eq!(mouse.x, 260);
         assert_eq!(mouse.y, 260);
         let pos = CursorPosition {

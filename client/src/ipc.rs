@@ -212,6 +212,14 @@ pub enum Data {
         name: String,
         enabled: bool,
     },
+    // Sent by a server connection to the connection manager to report an
+    // effective permission state change (including host control reclaim
+    // and the operator (ghost) cursor switch) so the host UI stays in sync.
+    PermissionStateChanged {
+        id: i32,
+        name: String,
+        enabled: bool,
+    },
     SystemInfo(Option<String>),
     ClickTime(i64),
     #[cfg(not(any(target_os = "android", target_os = "ios")))]

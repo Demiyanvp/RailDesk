@@ -1930,6 +1930,21 @@ impl LoginConfigHandler {
                 BoolOption::No
             })
             .into();
+        } else if name == "show-cursor-at-host" {
+            // Send mouse movements to the host even in view-only mode so
+            // the host can draw a "ghost" cursor (pointing without control).
+            let v = !self.get_toggle_option(&name);
+            if v {
+                config.options.insert(name.clone(), "Y".to_owned());
+            } else {
+                config.options.remove(&name);
+            }
+            option.show_cursor_at_host = (if v {
+                BoolOption::Yes
+            } else {
+                BoolOption::No
+            })
+            .into();
         } else if name == "follow-remote-cursor" {
             config.follow_remote_cursor.v = !config.follow_remote_cursor.v;
             option.follow_remote_cursor = (if config.follow_remote_cursor.v {
@@ -2115,6 +2130,9 @@ impl LoginConfigHandler {
         }
         if view_only || self.get_toggle_option("show-remote-cursor") {
             msg.show_remote_cursor = BoolOption::Yes.into();
+        }
+        if self.get_toggle_option("show-cursor-at-host") {
+            msg.show_cursor_at_host = BoolOption::Yes.into();
         }
         if self.get_toggle_option("follow-remote-cursor") {
             msg.follow_remote_cursor = BoolOption::Yes.into();

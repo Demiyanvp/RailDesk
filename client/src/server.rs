@@ -50,9 +50,30 @@ pub mod rdp_input;
 pub mod dbus;
 #[cfg(not(target_os = "android"))]
 pub mod input_service;
+pub mod host_control;
+pub mod operator_cursor;
 } else {
 mod clipboard_service {
 pub const NAME: &'static str = "";
+}
+pub mod host_control {
+    use hbb_common::tokio::sync::mpsc;
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum HostControlEvent {
+        LocalInput,
+        ToggleControl,
+    }
+    pub fn register(_conn_id: i32, _tx: mpsc::UnboundedSender<HostControlEvent>) {}
+    pub fn unregister(_conn_id: i32) {}
+    pub fn ensure_started() {}
+    pub fn record_synthetic_mouse_move(_x: i32, _y: i32) {}
+    pub fn record_synthetic_mouse_button() {}
+    pub fn record_synthetic_wheel() {}
+    pub fn record_synthetic_key() {}
+}
+pub mod operator_cursor {
+    pub fn show_operator_cursor(_conn_id: i32, _x: i32, _y: i32) {}
+    pub fn hide_operator_cursor(_conn_id: i32) {}
 }
 }
 }

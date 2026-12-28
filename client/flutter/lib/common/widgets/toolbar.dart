@@ -491,6 +491,21 @@ Future<List<TToggleMenu>> toolbarCursor(
               }
             : null));
   }
+  // show my cursor on the host (ghost cursor for view/hint mode)
+  if (pi.platform != kPeerPlatformAndroid) {
+    final state = ShowCursorAtHostState.find(id);
+    final option = 'show-cursor-at-host';
+    v.add(TToggleMenu(
+        child: Text(translate('Show my cursor on host')),
+        value: state.value,
+        onChanged: (value) async {
+          if (value == null) return;
+          await bind.sessionToggleOption(
+              sessionId: sessionId, value: option);
+          state.value = bind.sessionGetToggleOptionSync(
+              sessionId: sessionId, arg: option);
+        }));
+  }
   // follow remote cursor
   if (pi.platform != kPeerPlatformAndroid &&
       !ffi.canvasModel.cursorEmbedded &&

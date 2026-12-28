@@ -688,6 +688,7 @@ message OptionMessage {
   BoolOption follow_remote_window = 16;
   BoolOption disable_camera = 17;
   BoolOption terminal_persistent = 18;
+  BoolOption show_cursor_at_host = 19;
 }
 
 message TestDelay {

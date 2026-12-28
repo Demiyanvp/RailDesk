@@ -1467,6 +1467,8 @@ class FfiModel with ChangeNotifier {
         ShowRemoteCursorState.find(id).value = bind.sessionGetToggleOptionSync(
             sessionId: sessionId, arg: 'show-remote-cursor');
       }
+      ShowCursorAtHostState.find(id).value = bind.sessionGetToggleOptionSync(
+          sessionId: sessionId, arg: 'show-cursor-at-host');
     } catch (e) {
       //
     }

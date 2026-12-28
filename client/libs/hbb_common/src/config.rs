@@ -2439,6 +2439,9 @@ pub mod keys {
     pub const OPTION_SHOW_REMOTE_CURSOR: &str = "show_remote_cursor";
     pub const OPTION_FOLLOW_REMOTE_CURSOR: &str = "follow_remote_cursor";
     pub const OPTION_FOLLOW_REMOTE_WINDOW: &str = "follow_remote_window";
+    pub const OPTION_SHOW_CURSOR_AT_HOST: &str = "show_cursor_at_host";
+    pub const OPTION_HOST_TAKEOVER_ON_LOCAL_INPUT: &str = "host-takeover-on-local-input";
+    pub const OPTION_SHOW_OPERATOR_CURSOR_AT_HOST: &str = "show-operator-cursor-at-host";
     pub const OPTION_ZOOM_CURSOR: &str = "zoom-cursor";
     pub const OPTION_SHOW_QUALITY_MONITOR: &str = "show_quality_monitor";
     pub const OPTION_DISABLE_AUDIO: &str = "disable_audio";

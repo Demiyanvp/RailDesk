@@ -862,6 +862,8 @@ class Client {
     fromSwitch = json['from_switch'];
     inVoiceCall = json['in_voice_call'];
     incomingVoiceCall = json['incoming_voice_call'];
+    hostReclaimed = json['host_reclaimed'] ?? false;
+    showOperatorCursor = json['show_operator_cursor'] ?? false;
   }
 
   Map<String, dynamic> toJson() {

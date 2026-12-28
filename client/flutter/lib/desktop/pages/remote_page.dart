@@ -147,6 +147,9 @@ class _RemotePageState extends State<RemotePage>
       // Session option should be set after models.dart/FFI.start
       _showRemoteCursor.value = bind.sessionGetToggleOptionSync(
           sessionId: sessionId, arg: 'show-remote-cursor');
+      ShowCursorAtHostState.find(widget.id).value =
+          bind.sessionGetToggleOptionSync(
+              sessionId: sessionId, arg: 'show-cursor-at-host');
       _zoomCursor.value = bind.sessionGetToggleOptionSync(
           sessionId: sessionId, arg: kOptionZoomCursor);
     });

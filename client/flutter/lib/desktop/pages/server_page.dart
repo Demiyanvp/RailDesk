@@ -631,7 +631,7 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
     final spacing = 10.0;
     return Container(
       width: double.infinity,
-      height: 160.0,
+      height: 210.0,
       margin: EdgeInsets.all(5.0),
       padding: EdgeInsets.all(5.0),
       decoration: BoxDecoration(
@@ -791,7 +791,35 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
                             });
                           },
                           translate('Enable blocking user input'),
-                        )
+                        ),
+                      buildPermissionIcon(
+                        client.showOperatorCursor,
+                        Icons.mouse,
+                        (enabled) {
+                          bind.cmSwitchPermission(
+                              connId: client.id,
+                              name: "operator_cursor",
+                              enabled: enabled);
+                          setState(() {
+                            client.showOperatorCursor = enabled;
+                          });
+                        },
+                        translate('Show operator cursor on host'),
+                      ),
+                      buildPermissionIcon(
+                        client.hostReclaimed,
+                        Icons.pan_tool,
+                        (enabled) {
+                          bind.cmSwitchPermission(
+                              connId: client.id,
+                              name: "host_reclaim",
+                              enabled: enabled);
+                          setState(() {
+                            client.hostReclaimed = enabled;
+                          });
+                        },
+                        translate('Host has taken control'),
+                      ),
                     ],
             ),
           ),

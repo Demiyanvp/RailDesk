@@ -699,7 +699,20 @@ fn get_modifier_state(key: Key, en: &mut Enigo) -> bool {
     }
 }
 
+#[inline]
+pub fn is_mouse_move_mask(mask: i32) -> bool {
+    mask & 0x7 == MOUSE_TYPE_MOVE
+}
+
 pub fn handle_mouse(evt: &MouseEvent, conn: i32) {
+    // Remember injected input so the host local-input watcher can
+    // tell synthetic events apart from real physical input.
+    match evt.mask & 0x7 {
+        MOUSE_TYPE_MOVE => super::host_control::record_synthetic_mouse_move(evt.x, evt.y),
+        MOUSE_TYPE_DOWN | MOUSE_TYPE_UP => super::host_control::record_synthetic_mouse_button(),
+        MOUSE_TYPE_WHEEL | MOUSE_TYPE_TRACKPAD => super::host_control::record_synthetic_wheel(),
+        _ => {}
+    }
     #[cfg(target_os = "macos")]
     {
         // having GUI (--server has tray, it is GUI too), run main GUI thread, otherwise crash
@@ -715,6 +728,16 @@ pub fn handle_mouse(evt: &MouseEvent, conn: i32) {
 
 // to-do: merge handle_mouse and handle_pointer
 pub fn handle_pointer(evt: &PointerDeviceEvent, conn: i32) {
+    if let Some(hbb_common::message_proto::pointer_device_event::Union::TouchEvent(te)) = &evt.union
+    {
+        use hbb_common::message_proto::touch_event::Union as TouchUnion;
+        match &te.union {
+            Some(TouchUnion::PanStart(p)) | Some(TouchUnion::PanUpdate(p)) => {
+                super::host_control::record_synthetic_mouse_move(p.x, p.y)
+            }
+            _ => {}
+        }
+    }
     #[cfg(target_os = "macos")]
     {
         // having GUI, run main GUI thread, otherwise crash
@@ -1186,18 +1209,21 @@ pub async fn lock_screen() {
 #[inline]
 #[cfg(target_os = "linux")]
 pub fn handle_key(evt: &KeyEvent) {
+    super::host_control::record_synthetic_key();
     handle_key_(evt);
 }
 
 #[inline]
 #[cfg(target_os = "windows")]
 pub fn handle_key(evt: &KeyEvent) {
+    super::host_control::record_synthetic_key();
     crate::portable_service::client::handle_key(evt);
 }
 
 #[inline]
 #[cfg(target_os = "macos")]
 pub fn handle_key(evt: &KeyEvent) {
+    super::host_control::record_synthetic_key();
     // having GUI, run main GUI thread, otherwise crash
     let evt = evt.clone();
     QUEUE.exec_async(move || handle_key_(&evt));
