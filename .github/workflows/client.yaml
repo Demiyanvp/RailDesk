@@ -97,7 +97,15 @@ jobs:
 
       - name: Install flutter_rust_bridge_codegen
         if: steps.frb-cache.outputs.cache-hit != 'true'
-        run: cargo install flutter_rust_bridge_codegen --version 1.80.1 --features uuid
+        run: cargo install flutter_rust_bridge_codegen --version 1.80.1 --features uuid 2>&1 | tee frb-install.log; test -x ~/.cargo/bin/flutter_rust_bridge_codegen
+      - name: Upload codegen install log (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frb-install-log-${{ strategy.job-index }}
+          path: frb-install.log
+          if-no-files-found: ignore
+
 
       - name: Flutter pub get
         working-directory: client/flutter
@@ -167,7 +175,15 @@ jobs:
 
       - name: Install flutter_rust_bridge_codegen
         if: steps.frb-cache.outputs.cache-hit != 'true'
-        run: cargo install flutter_rust_bridge_codegen --version 1.80.1 --features uuid
+        run: cargo install flutter_rust_bridge_codegen --version 1.80.1 --features uuid 2>&1 | Tee-Object -FilePath frb-install.log; if (-not (Test-Path "$env:USERPROFILE\.cargo\bin\flutter_rust_bridge_codegen.exe")) { exit 1 }
+      - name: Upload codegen install log (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frb-install-log-${{ strategy.job-index }}
+          path: frb-install.log
+          if-no-files-found: ignore
+
 
       - name: Flutter pub get
         working-directory: client/flutter
@@ -240,7 +256,15 @@ jobs:
 
       - name: Install flutter_rust_bridge_codegen
         if: steps.frb-cache.outputs.cache-hit != 'true'
-        run: cargo install flutter_rust_bridge_codegen --version 1.80.1 --features uuid
+        run: cargo install flutter_rust_bridge_codegen --version 1.80.1 --features uuid 2>&1 | tee frb-install.log; test -x ~/.cargo/bin/flutter_rust_bridge_codegen
+      - name: Upload codegen install log (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frb-install-log-${{ strategy.job-index }}
+          path: frb-install.log
+          if-no-files-found: ignore
+
 
       - name: Flutter pub get
         working-directory: client/flutter
@@ -315,7 +339,15 @@ jobs:
         if: steps.cargo-tools-cache.outputs.cache-hit != 'true'
         run: |
           cargo install cargo-ndk --version 3.5.4 --locked
-          cargo install flutter_rust_bridge_codegen --version 1.80.1 --features uuid
+          cargo install flutter_rust_bridge_codegen --version 1.80.1 --features uuid 2>&1 | tee frb-install.log
+      - name: Upload codegen install log (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frb-install-log-${{ strategy.job-index }}
+          path: frb-install.log
+          if-no-files-found: ignore
+
 
       - name: Prepare cargo tools and NDK env
         run: |
