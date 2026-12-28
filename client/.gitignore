@@ -25,6 +25,7 @@ build.log
 raildesk.patch
 bridge_generated*
 *.lock
+!/Cargo.lock
 /flutter/macos/Pods
 diff.txt
 flatpak/flathub-build/
