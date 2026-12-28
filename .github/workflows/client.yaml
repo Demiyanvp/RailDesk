@@ -68,11 +68,15 @@ jobs:
             exit 1
           fi
 
-      - name: Install vcpkg dependencies
+      - name: Setup vcpkg
         uses: lukka/run-vcpkg@v11
         with:
           vcpkgGitCommitId: '8eb57355a4ffb410a2e94c07b4dca2dffbee8e50'
-          runCommand: 'install libvpx libyuv opus aom'
+          doNotCache: false
+      - name: Install vcpkg packages
+        run: |
+          echo "VCPKG_ROOT=${{ github.workspace }}/vcpkg" >> "$GITHUB_ENV"
+          "${{ github.workspace }}/vcpkg/vcpkg" install libvpx libyuv opus aom --triplet x64-linux
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.75.0
 
@@ -88,8 +92,11 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Install Rust 1.85.0 for codegen
+        run: rustup toolchain install 1.85.0 --profile minimal
+
       - name: Install flutter_rust_bridge_codegen
-        run: cargo install flutter_rust_bridge_codegen --version 1.80.1 --features uuid 2>&1 | tee frb-install.log; test -x ~/.cargo/bin/flutter_rust_bridge_codegen
+        run: cargo +1.85.0 install flutter_rust_bridge_codegen --version 1.80.1 --features uuid 2>&1 | tee frb-install.log; test -x ~/.cargo/bin/flutter_rust_bridge_codegen
       - name: Upload codegen install log (on failure)
         if: failure()
         uses: actions/upload-artifact@v4
@@ -145,11 +152,15 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install vcpkg dependencies
+      - name: Setup vcpkg
         uses: lukka/run-vcpkg@v11
         with:
           vcpkgGitCommitId: '8eb57355a4ffb410a2e94c07b4dca2dffbee8e50'
-          runCommand: 'install libvpx libyuv opus aom --triplet x64-windows-static'
+          doNotCache: false
+      - name: Install vcpkg packages
+        run: |
+          echo "VCPKG_ROOT=${{ github.workspace }}\vcpkg" >> $env:GITHUB_ENV
+          & "${{ github.workspace }}\vcpkg\vcpkg.exe" install libvpx libyuv opus aom --triplet x64-windows-static
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.75.0
 
@@ -165,8 +176,11 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Install Rust 1.85.0 for codegen
+        run: rustup toolchain install 1.85.0 --profile minimal
+
       - name: Install flutter_rust_bridge_codegen
-        run: cargo install flutter_rust_bridge_codegen --version 1.80.1 --features uuid 2>&1 | Tee-Object -FilePath frb-install.log; if (-not (Test-Path "$env:USERPROFILE\.cargo\bin\flutter_rust_bridge_codegen.exe")) { exit 1 }
+        run: cargo +1.85.0 install flutter_rust_bridge_codegen --version 1.80.1 --features uuid 2>&1 | Tee-Object -FilePath frb-install.log; if (-not (Test-Path "$env:USERPROFILE\.cargo\bin\flutter_rust_bridge_codegen.exe")) { exit 1 }
       - name: Upload codegen install log (on failure)
         if: failure()
         uses: actions/upload-artifact@v4
@@ -225,11 +239,15 @@ jobs:
       - name: Install create-dmg
         run: brew install create-dmg
 
-      - name: Install vcpkg dependencies
+      - name: Setup vcpkg
         uses: lukka/run-vcpkg@v11
         with:
           vcpkgGitCommitId: '8eb57355a4ffb410a2e94c07b4dca2dffbee8e50'
-          runCommand: 'install libvpx libyuv opus aom --triplet arm64-osx'
+          doNotCache: false
+      - name: Install vcpkg packages
+        run: |
+          echo "VCPKG_ROOT=${{ github.workspace }}/vcpkg" >> "$GITHUB_ENV"
+          "${{ github.workspace }}/vcpkg/vcpkg" install libvpx libyuv opus aom --triplet arm64-osx
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.75.0
 
@@ -245,8 +263,11 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Install Rust 1.85.0 for codegen
+        run: rustup toolchain install 1.85.0 --profile minimal
+
       - name: Install flutter_rust_bridge_codegen
-        run: cargo install flutter_rust_bridge_codegen --version 1.80.1 --features uuid 2>&1 | tee frb-install.log; test -x ~/.cargo/bin/flutter_rust_bridge_codegen
+        run: cargo +1.85.0 install flutter_rust_bridge_codegen --version 1.80.1 --features uuid 2>&1 | tee frb-install.log; test -x ~/.cargo/bin/flutter_rust_bridge_codegen
       - name: Upload codegen install log (on failure)
         if: failure()
         uses: actions/upload-artifact@v4
@@ -308,11 +329,16 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-34 build-tools;34.0.0 ndk;25.2.9519653'
 
-      - name: Install vcpkg dependencies
+      - name: Setup vcpkg
         uses: lukka/run-vcpkg@v11
         with:
           vcpkgGitCommitId: '8eb57355a4ffb410a2e94c07b4dca2dffbee8e50'
-          runCommand: 'install libvpx libyuv opus aom oboe libjpeg-turbo --triplet arm64-android'
+          doNotCache: false
+      - name: Install vcpkg packages
+        run: |
+          echo "VCPKG_ROOT=${{ github.workspace }}/vcpkg" >> "$GITHUB_ENV"
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/25.2.9519653"
+          "${{ github.workspace }}/vcpkg/vcpkg" install libvpx libyuv opus aom oboe libjpeg-turbo --triplet arm64-android
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.75.0
         with:
@@ -323,10 +349,15 @@ jobs:
         with:
           workspaces: client
 
+      - name: Install Rust 1.85.0 for codegen
+        run: rustup toolchain install 1.85.0 --profile minimal
+
       - name: Install cargo-ndk and flutter_rust_bridge_codegen
         run: |
+          set -o pipefail
           cargo install cargo-ndk --version 3.5.4 --locked
-          cargo install flutter_rust_bridge_codegen --version 1.80.1 --features uuid 2>&1 | tee frb-install.log
+          cargo +1.85.0 install flutter_rust_bridge_codegen --version 1.80.1 --features uuid 2>&1 | tee frb-install.log
+          test -x "$HOME/.cargo/bin/flutter_rust_bridge_codegen"
       - name: Upload codegen install log (on failure)
         if: failure()
         uses: actions/upload-artifact@v4
