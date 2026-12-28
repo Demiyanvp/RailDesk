@@ -140,9 +140,10 @@ jobs:
           set +e
           export CARGO_NET_RETRY=5
           mok=0
-          for i in 1 2 3; do if cargo metadata --format-version 1 -q > /dev/null 2> cargo-meta.log; then mok=1; break; fi; echo "::error title=frb-meta::cargo metadata attempt $i failed"; sleep 5; done
+          for i in 1 2 3; do if cargo metadata --locked --format-version 1 -q > /dev/null 2> cargo-meta.log; then mok=1; break; fi; echo "::error title=frb-meta::cargo metadata attempt $i failed"; sleep 5; done
           if [ "$mok" -ne 1 ]; then echo "::error title=frb-meta::cargo metadata failed after retries"; grep -inE "error|failed" cargo-meta.log | head -8 | while IFS= read -r l; do echo "::error title=frb-meta::$l"; done || true; tail -3 cargo-meta.log | while IFS= read -r l; do echo "::error title=frb-meta::$l"; done || true; fi
-          ~/.cargo/bin/flutter_rust_bridge_codegen \
+          cargo fetch --locked 2> cargo-fetch.log || echo "::error title=frb-meta::cargo fetch --locked failed"
+          CARGO_NET_OFFLINE=true ~/.cargo/bin/flutter_rust_bridge_codegen \
             --rust-input ./src/flutter_ffi.rs \
             --dart-output ./flutter/lib/generated_bridge.dart \
             --rust-output ./src/bridge_generated.rs \
@@ -248,9 +249,12 @@ jobs:
         working-directory: client
         run: |
           $env:CARGO_NET_RETRY="5"
-          cargo metadata --format-version 1 -q *> cargo-meta.log
+          cargo metadata --locked --format-version 1 -q *> cargo-meta.log
           $mec=$LASTEXITCODE
           if ($mec -ne 0) { echo "::error title=frb-meta::exit=$mec"; Select-String -Path cargo-meta.log -Pattern 'error|failed' | Select-Object -First 8 | ForEach-Object { echo "::error title=frb-meta::$($_.Line)" }; Get-Content cargo-meta.log -Tail 3 | ForEach-Object { echo "::error title=frb-meta::$_" } }
+          cargo fetch --locked *> cargo-fetch.log
+          if ($LASTEXITCODE -ne 0) { echo "::error title=frb-meta::cargo fetch --locked failed"; Get-Content cargo-fetch.log -Tail 3 | ForEach-Object { echo "::error title=frb-meta::$_" } }
+          $env:CARGO_NET_OFFLINE="true"
           & "$env:USERPROFILE\.cargo\bin\flutter_rust_bridge_codegen.exe" `
             --rust-input ./src/flutter_ffi.rs `
             --dart-output ./flutter/lib/generated_bridge.dart `
@@ -365,9 +369,10 @@ jobs:
           set +e
           export CARGO_NET_RETRY=5
           mok=0
-          for i in 1 2 3; do if cargo metadata --format-version 1 -q > /dev/null 2> cargo-meta.log; then mok=1; break; fi; echo "::error title=frb-meta::cargo metadata attempt $i failed"; sleep 5; done
+          for i in 1 2 3; do if cargo metadata --locked --format-version 1 -q > /dev/null 2> cargo-meta.log; then mok=1; break; fi; echo "::error title=frb-meta::cargo metadata attempt $i failed"; sleep 5; done
           if [ "$mok" -ne 1 ]; then echo "::error title=frb-meta::cargo metadata failed after retries"; grep -inE "error|failed" cargo-meta.log | head -8 | while IFS= read -r l; do echo "::error title=frb-meta::$l"; done || true; tail -3 cargo-meta.log | while IFS= read -r l; do echo "::error title=frb-meta::$l"; done || true; fi
-          ~/.cargo/bin/flutter_rust_bridge_codegen \
+          cargo fetch --locked 2> cargo-fetch.log || echo "::error title=frb-meta::cargo fetch --locked failed"
+          CARGO_NET_OFFLINE=true ~/.cargo/bin/flutter_rust_bridge_codegen \
             --rust-input ./src/flutter_ffi.rs \
             --dart-output ./flutter/lib/generated_bridge.dart \
             --rust-output ./src/bridge_generated.rs \
@@ -496,9 +501,10 @@ jobs:
           set +e
           export CARGO_NET_RETRY=5
           mok=0
-          for i in 1 2 3; do if cargo metadata --format-version 1 -q > /dev/null 2> cargo-meta.log; then mok=1; break; fi; echo "::error title=frb-meta::cargo metadata attempt $i failed"; sleep 5; done
+          for i in 1 2 3; do if cargo metadata --locked --format-version 1 -q > /dev/null 2> cargo-meta.log; then mok=1; break; fi; echo "::error title=frb-meta::cargo metadata attempt $i failed"; sleep 5; done
           if [ "$mok" -ne 1 ]; then echo "::error title=frb-meta::cargo metadata failed after retries"; grep -inE "error|failed" cargo-meta.log | head -8 | while IFS= read -r l; do echo "::error title=frb-meta::$l"; done || true; tail -3 cargo-meta.log | while IFS= read -r l; do echo "::error title=frb-meta::$l"; done || true; fi
-          ~/.cargo/bin/flutter_rust_bridge_codegen \
+          cargo fetch --locked 2> cargo-fetch.log || echo "::error title=frb-meta::cargo fetch --locked failed"
+          CARGO_NET_OFFLINE=true ~/.cargo/bin/flutter_rust_bridge_codegen \
             --rust-input ./src/flutter_ffi.rs \
             --dart-output ./flutter/lib/generated_bridge.dart \
             --rust-output ./src/bridge_generated.rs \
