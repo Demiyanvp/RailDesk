@@ -247,7 +247,7 @@ mod windows_impl {
             let mut bits: *mut c_void = std::ptr::null_mut();
             let bitmap = CreateDIBSection(
                 dc,
-                &bmi,
+                &bmi as *const BITMAPINFO,
                 DIB_RGB_COLORS,
                 &mut bits,
                 std::ptr::null_mut(),
@@ -290,7 +290,7 @@ mod windows_impl {
                 self.mem_dc,
                 &mut src,
                 0 as COLORREF,
-                &blend,
+                &blend as *const BLENDFUNCTION,
                 ULW_ALPHA,
             );
         }
