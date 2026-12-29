@@ -684,6 +684,21 @@ jobs:
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android21-clang"
           SYSROOT="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
           export RUSTFLAGS="-Lnative=$SYSROOT/usr/lib/aarch64-linux-android -Lnative=$SYSROOT/usr/lib/aarch64-linux-android/21"
+          # Rust compiler-rt references android_getCpuFeatures (NDK cpufeatures).
+          # No system library on Android exports it and the clang driver does not
+          # effectively link libcpufeatures.a here, so libraildesk.so had an
+          # unresolved symbol and crashed instantly at load time on device.
+          # Provide it (getauxval HWCAP mapping is what NDK cpu-features.c does
+          # for aarch64) plus a no-op __loader_remove_thread_local_dtor (only
+          # used for dlclose cleanup of thread_local dtors; absent pre-API31).
+          cat > /tmp/android-stubs.c <<'STUBEOF'
+          #include <stdint.h>
+          #include <sys/auxv.h>
+          __attribute__((weak)) uint64_t android_getCpuFeatures(void) { return (uint64_t)getauxval(AT_HWCAP); }
+          __attribute__((weak)) void __loader_remove_thread_local_dtor(void *handle) { (void)handle; }
+          STUBEOF
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android21-clang" -c /tmp/android-stubs.c -o /tmp/android-stubs.o || exit 1
+          export RUSTFLAGS="$RUSTFLAGS -C link-arg=/tmp/android-stubs.o"
           export NO_PKG_CONFIG_libvpx=1 NO_PKG_CONFIG_libyuv=1 NO_PKG_CONFIG_aom=1
           LIBVPX="$VCPKG_ROOT/installed/arm64-android/lib/libvpx.a"
           if [ -f "$LIBVPX" ]; then "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objdump" -f "$LIBVPX" 2>/dev/null | grep -m1 "file format" | while IFS= read -r l; do echo "::warning title=android-vpx::libvpx.a $l"; done || true; else echo "::warning title=android-vpx::libvpx.a MISSING at $LIBVPX"; fi
@@ -748,6 +763,8 @@ jobs:
           unzip -l raildesk-android-arm64.apk | grep -q "lib/arm64-v8a/libraildesk.so" || { echo "::error title=android-libs::libraildesk.so missing in APK"; exit 1; }
           unzip -l raildesk-android-arm64.apk | grep -q "lib/arm64-v8a/libc++_shared.so" || { echo "::error title=android-libs::libc++_shared.so missing in APK"; exit 1; }
           if unzip -l raildesk-android-arm64.apk | grep -q "liblibraildesk.so"; then echo "::error title=android-libs::liblibraildesk.so shipped instead of libraildesk.so"; exit 1; fi
+          unzip -p raildesk-android-arm64.apk lib/arm64-v8a/libraildesk.so > /tmp/libraildesk-check.so
+          if nm -D /tmp/libraildesk-check.so 2>/dev/null | grep -q " U android_getCpuFeatures"; then echo "::error title=android-libs::android_getCpuFeatures still undefined in libraildesk.so (instant crash on Android)"; exit 1; fi
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -827,6 +844,12 @@ jobs:
               echo "- **Проброс портов в сессии:** пункт «Port Forward» в меню вкладки сессии открывает окно туннеля поверх активной сессии."
               echo "- **Портативный режим Windows:** запуск с ключом --portable хранит конфиг рядом с exe в папке RailDeskPortable, без записи в профиль пользователя и реестр."
               echo "- **«Рядом в сети» (LAN):** на главном окне — список обнаруженных в локальной сети устройств с кнопками подключения, Wake-on-LAN и удаления. Работает без интернета и серверов."
+              echo
+            fi
+            if [ "$ver" = "1.4.4" ]; then
+              echo "### Что нового в 1.4.4"
+              echo
+              echo "- **Android больше не падает при запуске (попытка 2):** найдена вторая причина мгновенного вылета — нативной библиотеке не хватало символа android_getCpuFeatures (cpufeatures из NDK), которого нет в системных библиотеках Android. Теперь библиотека компонуется с этим символом, а в CI добавлена проверка APK на отсутствие undefined-символа."
               echo
             fi
             echo "### Файлы"
