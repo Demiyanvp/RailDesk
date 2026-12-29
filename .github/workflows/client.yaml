@@ -779,6 +779,14 @@ jobs:
             echo
             echo "Сборка клиента RailDesk. Названия файлов и подписи платформ — как в официальном центре загрузки (https://raildesk.ru/download/)."
             echo
+            echo "### Происхождение проекта"
+            echo
+            echo "RailDesk — форк форка: клиентская часть основана на открытом проекте RustDesk, сервер и клиент доработаны под RailDesk. Ссылки:"
+            echo
+            echo "- **RustDesk (оригинальный проект):** https://rustdesk.com — исходный код: https://github.com/rustdesk/rustdesk"
+            echo "- **Сайт RailDesk:** https://raildesk.ru"
+            echo "- **Открытый код RailDesk (GitHub):** https://github.com/Demiyanvp/RailDesk"
+            echo
             if [ "$ver" = "1.4.2" ]; then
               echo "### Что нового в 1.4.2"
               echo

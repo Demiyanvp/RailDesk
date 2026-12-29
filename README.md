@@ -5,6 +5,14 @@ Self-host your own RailDesk OpenSource Server.
 The project provides RailDesk ID/Meet and Transit services for deployments that need an
 open server stack.
 
+## Происхождение / Fork provenance
+
+RailDesk — форк форка: клиентская часть основана на открытом проекте RustDesk, сервер и клиент доработаны под RailDesk.
+
+- RustDesk (оригинальный проект): https://rustdesk.com — исходный код: https://github.com/rustdesk/rustdesk
+- Сайт RailDesk: https://raildesk.ru
+- Открытый код RailDesk (GitHub): https://github.com/Demiyanvp/RailDesk
+
 ## How to build manually
 
 ```bash
