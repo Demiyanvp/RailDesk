@@ -58,7 +58,7 @@ jobs:
         run: |
           sudo add-apt-repository -y universe || true
           sudo apt-get update
-          pkgs="bash ca-certificates clang cmake curl gcc g++ git libasound2-dev libclang-dev libgtk-3-dev libpam0g-dev libpulse-dev libxcb-randr0-dev libxcb-shape0-dev libxcb-shm0-dev libxcb-xfixes0-dev libxdo-dev libxfixes-dev make nasm ninja-build pkg-config python3 python3-pip tar unzip wget xz-utils yasm zip dpkg-dev"
+          pkgs="bash ca-certificates clang cmake curl gcc g++ git libasound2-dev libclang-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgtk-3-dev libpam0g-dev libpulse-dev libxcb-randr0-dev libxcb-shape0-dev libxcb-shm0-dev libxcb-xfixes0-dev libxdo-dev libxfixes-dev make nasm ninja-build pkg-config python3 python3-pip tar unzip wget xz-utils yasm zip dpkg-dev"
           failed=""
           for pkg in $pkgs; do
             sudo apt-get install -y --no-install-recommends "$pkg" || failed="$failed $pkg"
@@ -202,29 +202,28 @@ jobs:
           echo "VCPKG_ROOT=${{ github.workspace }}\vcpkg" >> $env:GITHUB_ENV
           $pkgBin = Join-Path $env:RUNNER_TEMP "pkgbin"
           New-Item -ItemType Directory -Force -Path $pkgBin | Out-Null
-          $foundCfg = $null
+          $candidates = @()
           foreach ($n in @("pkg-config", "pkgconf")) {
-            $c = Get-Command $n -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($c) { $foundCfg = $c.Source; break }
+            Get-Command $n -All -ErrorAction SilentlyContinue | ForEach-Object { if ($_.Source -like "*.exe") { $candidates += $_.Source } }
           }
-          if (-not $foundCfg) {
-            foreach ($d in @("C:\msys64\usr\bin", "C:\msys64\mingw64\bin", "C:\tools\msys64\usr\bin")) {
-              foreach ($n in @("pkg-config.exe", "pkgconf.exe")) {
-                $cand = Join-Path $d $n
-                if (Test-Path $cand) { $foundCfg = $cand; break }
-              }
-              if ($foundCfg) { break }
+          foreach ($d in @("C:\msys64\usr\bin", "C:\msys64\mingw64\bin", "C:\tools\msys64\usr\bin")) {
+            foreach ($n in @("pkg-config.exe", "pkgconf.exe")) {
+              $cand = Join-Path $d $n
+              if (Test-Path $cand) { $candidates += $cand }
             }
           }
-          if (-not $foundCfg) {
+          if ($candidates.Count -eq 0) {
             choco install -y pkgconfiglite *> $null
             foreach ($n in @("pkg-config.exe", "pkgconf.exe")) {
               $cand = Join-Path "C:\ProgramData\chocolatey\bin" $n
-              if (Test-Path $cand) { $foundCfg = $cand; break }
+              if (Test-Path $cand) { $candidates += $cand }
             }
           }
-          if ($foundCfg) {
-            if ((Split-Path $foundCfg -Leaf) -eq "pkg-config.exe") {
+          if ($candidates.Count -gt 0) {
+            $foundCfg = $candidates[0]
+            if ((Split-Path $foundCfg -Parent) -like "*chocolatey*") {
+              $env:Path = "$(Split-Path $foundCfg -Parent);$env:Path"
+            } elseif ((Split-Path $foundCfg -Leaf) -eq "pkg-config.exe") {
               $env:Path = "$(Split-Path $foundCfg -Parent);$env:Path"
             } else {
               Copy-Item $foundCfg (Join-Path $pkgBin "pkg-config.exe") -Force
@@ -232,7 +231,7 @@ jobs:
             }
             echo "::warning title=vcpkg-pkgcfg::using $foundCfg"
           } else {
-            echo "::warning title=vcpkg-pkgcfg::no pkg-config/pkgconf found via PATH, MSYS2 dirs or chocolatey"
+            echo "::warning title=vcpkg-pkgcfg::no pkg-config.exe/pkgconf.exe found via PATH, MSYS2 dirs or chocolatey"
           }
           Remove-Item Env:VCPKG_MANIFEST_DIR -ErrorAction SilentlyContinue
           Set-Location $env:RUNNER_TEMP
@@ -563,7 +562,12 @@ jobs:
 
       - name: Build Rust lib for Android (arm64-v8a)
         working-directory: client
-        run: cargo ndk -t arm64-v8a -o flutter/android/app/src/main/jniLibs build --lib --release --features flutter
+        run: |
+          set +e
+          cargo ndk -t arm64-v8a -o flutter/android/app/src/main/jniLibs build --lib --release --features flutter 2>&1 | tee build-rust.log
+          ec=${PIPESTATUS[0]}
+          if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -E "^error|error\[|panicked at|error:" build-rust.log | head -8 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build-rust.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
+          exit $ec
 
       - name: Setup Android signing (optional)
         if: env.ANDROID_KEYSTORE_BASE64 != ''

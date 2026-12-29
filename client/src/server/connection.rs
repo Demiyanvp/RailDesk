@@ -218,6 +218,11 @@ pub struct Connection {
     network_delay: u32,
     lock_after_session_end: bool,
     show_remote_cursor: bool,
+    host_reclaimed: bool,
+    show_operator_cursor: bool,
+    peer_show_cursor_at_host: bool,
+    block_input_active: bool,
+    operator_cursor_shown: bool,
     // by peer
     ip: String,
     // by peer
