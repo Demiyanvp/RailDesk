@@ -266,6 +266,106 @@ fn get_keyboard_mode() -> String {
     "legacy".to_string()
 }
 
+
+lazy_static::lazy_static! {
+    static ref PASS_THROUGH_CACHE: Mutex<(String, Vec<String>)> =
+        Mutex::new((String::new(), Vec::new()));
+    static ref PASS_THROUGH_DECISIONS: Mutex<std::collections::HashMap<String, bool>> =
+        Mutex::new(std::collections::HashMap::new());
+}
+
+/// Parsed pass-through list, re-parsed only when the raw option changes.
+fn pass_through_list() -> Vec<String> {
+    let raw = hbb_common::config::pass_through_keys_raw();
+    if raw.trim().is_empty() {
+        return Vec::new();
+    }
+    let mut cache = PASS_THROUGH_CACHE.lock().unwrap();
+    if cache.0 != raw {
+        cache.0 = raw.clone();
+        cache.1 = hbb_common::config::parse_pass_through_keys(&raw);
+    }
+    cache.1.clone()
+}
+
+fn hotkey_key_name(key: &rdev::Key) -> String {
+    use rdev::Key::*;
+    match key {
+        ControlLeft | ControlRight => "ctrl".to_owned(),
+        Alt | AltGr => "alt".to_owned(),
+        ShiftLeft | ShiftRight => "shift".to_owned(),
+        MetaLeft | MetaRight => "meta".to_owned(),
+        Delete => "del".to_owned(),
+        Escape => "esc".to_owned(),
+        Return => "enter".to_owned(),
+        Backspace => "backspace".to_owned(),
+        Space => "space".to_owned(),
+        Tab => "tab".to_owned(),
+        other => {
+            let s = format!("{:?}", other).to_lowercase();
+            let s = s.strip_prefix("key").unwrap_or(&s).to_owned();
+            s.strip_prefix("digit").unwrap_or(&s).to_owned()
+        }
+    }
+}
+
+fn current_modifier_names() -> Vec<String> {
+    use rdev::Key::*;
+    let mut v: Vec<String> = Vec::new();
+    if let Ok(states) = MODIFIERS_STATE.lock() {
+        let down = |k: &rdev::Key| states.get(k).copied().unwrap_or(false);
+        if down(&ControlLeft) || down(&ControlRight) {
+            v.push("ctrl".to_owned());
+        }
+        if down(&Alt) || down(&AltGr) {
+            v.push("alt".to_owned());
+        }
+        if down(&ShiftLeft) || down(&ShiftRight) {
+            v.push("shift".to_owned());
+        }
+        if down(&MetaLeft) || down(&MetaRight) {
+            v.push("meta".to_owned());
+        }
+    }
+    v
+}
+
+/// Decide whether a grabbed key event goes to the remote side.
+/// Empty list: legacy behavior (forward everything while hooked).
+/// Non-empty: a modifier is forwarded iff some listed combo needs it;
+/// a non-modifier key is forwarded iff its full combo is listed.
+/// The press decision is cached so the matching release behaves the same.
+fn is_pass_through(key: &rdev::Key, is_press: bool) -> bool {
+    let list = pass_through_list();
+    if list.is_empty() {
+        return true;
+    }
+    let cache_key = format!("{:?}", key);
+    if !is_press {
+        if let Ok(m) = PASS_THROUGH_DECISIONS.lock() {
+            if let Some(v) = m.get(&cache_key) {
+                return *v;
+            }
+        }
+        return false;
+    }
+    let key_name = hotkey_key_name(key);
+    let is_modifier = ["ctrl", "alt", "shift", "meta"].contains(&key_name.as_str());
+    let forward = if is_modifier {
+        list.iter()
+            .any(|c| c.split('+').any(|p| p == key_name.as_str()))
+    } else {
+        let mut parts = current_modifier_names();
+        parts.push(key_name.clone());
+        let combo = hbb_common::config::normalize_hotkey_combo(&parts.join("+"));
+        list.iter().any(|c| c == &combo)
+    };
+    if let Ok(mut m) = PASS_THROUGH_DECISIONS.lock() {
+        m.insert(cache_key, forward);
+    }
+    forward
+}
+
 fn start_grab_loop() {
     std::env::set_var("KEYBOARD_ONLY", "y");
     #[cfg(any(target_os = "windows", target_os = "macos"))]
@@ -278,7 +378,9 @@ fn start_grab_loop() {
 
             let _scan_code = event.position_code;
             let _code = event.platform_code as KeyCode;
-            let res = if KEYBOARD_HOOKED.load(Ordering::SeqCst) {
+            let res = if KEYBOARD_HOOKED.load(Ordering::SeqCst)
+                && is_pass_through(&key, is_press)
+            {
                 client::process_event(&get_keyboard_mode(), &event, None);
                 if is_press {
                     None
@@ -336,13 +438,27 @@ fn start_grab_loop() {
 
     #[cfg(target_os = "linux")]
     if let Err(err) = rdev::start_grab_listen(move |event: Event| match event.event_type {
-        EventType::KeyPress(key) | EventType::KeyRelease(key) => {
-            if let Key::Unknown(keycode) = key {
-                log::error!("rdev get unknown key, keycode is {:?}", keycode);
+        EventType::KeyPress(key) => {
+            if is_pass_through(&key, true) {
+                if let Key::Unknown(keycode) = key {
+                    log::error!("rdev get unknown key, keycode is {:?}", keycode);
+                } else {
+                    client::process_event(&get_keyboard_mode(), &event, None);
+                }
+                None
             } else {
-                client::process_event(&get_keyboard_mode(), &event, None);
+                Some(event)
             }
-            None
+        }
+        EventType::KeyRelease(key) => {
+            if is_pass_through(&key, false) {
+                if !matches!(key, Key::Unknown(_)) {
+                    client::process_event(&get_keyboard_mode(), &event, None);
+                }
+                None
+            } else {
+                Some(event)
+            }
         }
         _ => Some(event),
     }) {

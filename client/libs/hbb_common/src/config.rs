@@ -2439,6 +2439,58 @@ pub fn is_server_only() -> bool {
     matches!(lan_mode().as_str(), "server" | "server-only" | "relay")
 }
 
+pub fn pass_through_keys_raw() -> String {
+    Config::get_option(keys::OPTION_PASS_THROUGH_KEYS)
+}
+
+/// Parse a comma-separated pass-through hotkey list into normalized combos.
+/// Empty list means legacy behavior: forward every key while grab is active.
+pub fn parse_pass_through_keys(raw: &str) -> Vec<String> {
+    raw.split(',')
+        .map(normalize_hotkey_combo)
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+/// Normalize one hotkey combo like "Control + Alt + Delete" to canonical
+/// "ctrl+alt+del" (modifier order ctrl, alt, shift, meta; aliases resolved).
+pub fn normalize_hotkey_combo(s: &str) -> String {
+    fn alias(p: &str) -> String {
+        match p {
+            "control" => "ctrl".to_owned(),
+            "win" | "super" | "cmd" | "command" | "windows" => "meta".to_owned(),
+            "delete" => "del".to_owned(),
+            "escape" => "esc".to_owned(),
+            "return" => "enter".to_owned(),
+            other => other.to_owned(),
+        }
+    }
+    let order = ["ctrl", "alt", "shift", "meta"];
+    let mut mods: Vec<String> = Vec::new();
+    let mut rest: Vec<String> = Vec::new();
+    for raw_part in s.split('+') {
+        let p = alias(raw_part.trim().to_lowercase().as_str());
+        if p.is_empty() {
+            continue;
+        }
+        if order.contains(&p.as_str()) {
+            if !mods.contains(&p) {
+                mods.push(p);
+            }
+        } else if !rest.contains(&p) {
+            rest.push(p);
+        }
+    }
+    mods.sort_by_key(|m| {
+        order
+            .iter()
+            .position(|o| o == &m.as_str())
+            .unwrap_or(usize::MAX)
+    });
+    mods.extend(rest);
+    mods.join("+")
+}
+
 pub fn use_ws() -> bool {
     let option = keys::OPTION_ALLOW_WEBSOCKET;
     option2bool(option, &Config::get_option(option))
@@ -2507,6 +2559,7 @@ pub mod keys {
     pub const OPTION_ALLOW_NUMERNIC_ONE_TIME_PASSWORD: &str = "allow-numeric-one-time-password";
     pub const OPTION_ENABLE_LAN_DISCOVERY: &str = "enable-lan-discovery";
     pub const OPTION_LAN_MODE: &str = "lan-mode";
+    pub const OPTION_PASS_THROUGH_KEYS: &str = "pass-through-keys";
     pub const OPTION_DIRECT_SERVER: &str = "direct-server";
     pub const OPTION_DIRECT_ACCESS_PORT: &str = "direct-access-port";
     pub const OPTION_WHITELIST: &str = "whitelist";

@@ -1201,6 +1201,7 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
       _OptionCheckBox(context, 'Show operator cursor on host',
           kOptionShowOperatorCursorAtHost,
           enabled: enabled),
+      passThroughKeysTile(context, enabled),
       ...directIp(context),
       whitelist(),
       ...autoDisconnect(context),
@@ -1210,6 +1211,114 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
             reverse: false, enabled: enabled),
       if (bind.mainIsInstalled()) unlockPin()
     ]);
+  }
+
+  Widget passThroughKeysTile(BuildContext context, bool enabled) {
+    final current = bind.mainGetOptionSync(key: kOptionPassThroughKeys);
+    return ListTile(
+      title: Text(translate('Pass-through keys')),
+      subtitle: Text(current.trim().isEmpty
+          ? translate('All keys are sent to remote (default)')
+          : current),
+      trailing: const Icon(Icons.keyboard_arrow_right),
+      enabled: enabled,
+      onTap: enabled ? () => _showPassThroughDialog(context) : null,
+    );
+  }
+
+  Future<void> _showPassThroughDialog(BuildContext context) async {
+    final current = bind.mainGetOptionSync(key: kOptionPassThroughKeys);
+    var selected = <String>{
+      for (final e in current.split(','))
+        if (e.trim().isNotEmpty) e.trim().toLowerCase()
+    };
+    const presets = [
+      'ctrl+alt+del',
+      'alt+tab',
+      'meta+l',
+      'meta+esc',
+      'alt+f4',
+      'meta',
+    ];
+    final customSelected = selected.where((e) => !presets.contains(e)).toSet();
+    final controller = TextEditingController(text: customSelected.join(', '));
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            void toggle(String key, bool? v) {
+              setDialogState(() {
+                if (v ?? false) {
+                  selected.add(key);
+                } else {
+                  selected.remove(key);
+                }
+              });
+            }
+
+            return AlertDialog(
+              title: Text(translate('Pass-through keys')),
+              content: SizedBox(
+                width: 400,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(translate('pass_through_keys_tip')),
+                    const SizedBox(height: 8),
+                    for (final p in presets)
+                      CheckboxListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(p),
+                        value: selected.contains(p),
+                        onChanged: (v) => toggle(p, v),
+                      ),
+                    TextField(
+                      controller: controller,
+                      decoration: InputDecoration(
+                        labelText: translate('Custom combinations'),
+                        hintText: 'ctrl+shift+t, f5',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    if (bind.mainCurrentIsWayland())
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(translate('pass_through_wayland_tip')),
+                      ),
+                    Text(translate('pass_through_os_tip')),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: Text(translate('Cancel')),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    final navigator = Navigator.of(ctx);
+                    final custom = {
+                      for (final e in controller.text.split(','))
+                        if (e.trim().isNotEmpty) e.trim().toLowerCase()
+                    };
+                    final all = {...selected, ...custom}.join(',');
+                    await bind.mainSetOption(
+                        key: kOptionPassThroughKeys, value: all);
+                    navigator.pop();
+                    setState(() {});
+                  },
+                  child: Text(translate('OK')),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+    controller.dispose();
   }
 
   shareRdp(BuildContext context, bool enabled) {
