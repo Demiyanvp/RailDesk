@@ -667,6 +667,14 @@ impl Config {
         }
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         {
+            // Portable mode: explicit config dir override (set from --portable).
+            if let Ok(dir) = std::env::var("RAILDESK_CONFIG_DIR") {
+                if !dir.is_empty() {
+                    let mut path = PathBuf::from(dir);
+                    path.push(p.as_ref());
+                    return path;
+                }
+            }
             #[cfg(not(target_os = "macos"))]
             let org = "".to_owned();
             #[cfg(target_os = "macos")]

@@ -115,6 +115,19 @@ pub fn core_main() -> Option<Vec<String>> {
     if _is_flutter_invoke_new_connection {
         return core_main_invoke_new_connection(std::env::args());
     }
+    // Portable mode: keep all config next to the executable (RailDeskPortable\).
+    if args.contains(&"--portable".to_string())
+        && std::env::var("RAILDESK_CONFIG_DIR").is_err()
+    {
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(dir) = exe.parent() {
+                let portable_dir = dir.join("RailDeskPortable");
+                let _ = std::fs::create_dir_all(&portable_dir);
+                std::env::set_var("RAILDESK_CONFIG_DIR", &portable_dir);
+                log::info!("portable mode, config dir: {:?}", portable_dir);
+            }
+        }
+    }
     let click_setup = cfg!(windows) && args.is_empty() && crate::common::is_setup(&arg_exe);
     if click_setup && !config::is_disable_installation() {
         args.push("--install".to_owned());
