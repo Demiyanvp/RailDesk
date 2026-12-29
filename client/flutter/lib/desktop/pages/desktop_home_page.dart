@@ -62,9 +62,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
 
   final GlobalKey _childKey = GlobalKey();
 
-  void _loadLanPeers() {
+  Future<void> _loadLanPeers() async {
     try {
-      final json = bind.mainGetLanPeers();
+      final json = await bind.mainGetLanPeers();
       if (json == _lastLanJson) {
         return;
       }
