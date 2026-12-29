@@ -837,7 +837,7 @@ mod macos_impl {
         let size = NSSize::new(OVERLAY_SIZE as f64, OVERLAY_SIZE as f64);
         let img: id = msg_send![class!(NSImage), alloc];
         let img: id = msg_send![img, initWithSize: size];
-        msg_send![img, lockFocus];
+        let _: () = msg_send![img, lockFocus];
         let path: id = msg_send![class!(NSBezierPath), bezierPath];
         // AppKit image coordinates have the origin at the bottom-left,
         // our arrow points are y-down, so flip them.
@@ -846,17 +846,17 @@ mod macos_impl {
         for &(x, y) in ARROW_POINTS.iter() {
             let p = NSPoint::new(x, h - y);
             if first {
-                msg_send![path, moveToPoint: p];
+                let _: () = msg_send![path, moveToPoint: p];
                 first = false;
             } else {
-                msg_send![path, lineToPoint: p];
+                let _: () = msg_send![path, lineToPoint: p];
             }
         }
-        msg_send![path, closePath];
+        let _: () = msg_send![path, closePath];
         let color: id = msg_send![class!(NSColor), colorWithSRGBRed: 1.0f64 green: 0.55f64 blue: 0.0f64 alpha: 0.75f64];
-        msg_send![color, setFill];
-        msg_send![path, fill];
-        msg_send![img, unlockFocus];
+        let _: () = msg_send![color, setFill];
+        let _: () = msg_send![path, fill];
+        let _: () = msg_send![img, unlockFocus];
         img
     }
 
@@ -876,19 +876,19 @@ mod macos_impl {
             return nil;
         }
         let clear: id = msg_send![class!(NSColor), clearColor];
-        msg_send![window, setBackgroundColor: clear];
-        msg_send![window, setOpaque: NO];
-        msg_send![window, setHasShadow: NO];
-        msg_send![window, setIgnoresMouseEvents: YES];
+        let _: () = msg_send![window, setBackgroundColor: clear];
+        let _: () = msg_send![window, setOpaque: NO];
+        let _: () = msg_send![window, setHasShadow: NO];
+        let _: () = msg_send![window, setIgnoresMouseEvents: YES];
         // NSStatusWindowLevel = 25
-        msg_send![window, setLevel: 25i64];
+        let _: () = msg_send![window, setLevel: 25i64];
         // CanJoinAllSpaces(1) | Stationary(16)
-        msg_send![window, setCollectionBehavior: 17u64];
+        let _: () = msg_send![window, setCollectionBehavior: 17u64];
         let img = create_arrow_image();
         let iv: id = msg_send![class!(NSImageView), alloc];
         let iv: id = msg_send![iv, initWithFrame: rect];
-        msg_send![iv, setImage: img];
-        msg_send![window, setContentView: iv];
+        let _: () = msg_send![iv, setImage: img];
+        let _: () = msg_send![window, setContentView: iv];
         state.window = Some(SendId(window));
         window
     }
@@ -905,7 +905,7 @@ mod macos_impl {
             if visible {
                 if let Some(w) = window {
                     if w != nil {
-                        msg_send![w, orderOut: nil];
+                        let _: () = msg_send![w, orderOut: nil];
                     }
                 }
             }
@@ -931,8 +931,8 @@ mod macos_impl {
                     x as f64,
                     screen_h - y as f64 - OVERLAY_SIZE as f64,
                 );
-                msg_send![window, setFrameOrigin: point];
-                msg_send![window, orderFront: nil];
+                let _: () = msg_send![window, setFrameOrigin: point];
+                let _: () = msg_send![window, orderFront: nil];
                 let mut state = STATE.lock().unwrap();
                 state.current_conn = conn_id;
                 state.last_seen = Some(Instant::now());

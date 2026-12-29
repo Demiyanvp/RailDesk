@@ -50,6 +50,8 @@ jobs:
     name: Linux (.deb)
     runs-on: ubuntu-22.04
     timeout-minutes: 120
+    env:
+      VCPKG_TARGET_TRIPLET: x64-linux
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -76,7 +78,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/vcpkg
-          key: vcpkg-2023.10.19-${{ runner.os }}-${{ runner.arch }}-v2
+          key: vcpkg-2023.10.19-${{ runner.os }}-${{ runner.arch }}-${{ env.VCPKG_TARGET_TRIPLET }}-v3
 
       - name: Bootstrap vcpkg
         if: steps.vcpkg-cache.outputs.cache-hit != 'true'
@@ -192,7 +194,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/vcpkg
-          key: vcpkg-2023.10.19-${{ runner.os }}-${{ runner.arch }}-v2
+          key: vcpkg-2023.10.19-${{ runner.os }}-${{ runner.arch }}-${{ env.VCPKG_TARGET_TRIPLET }}-v3
 
       - name: Bootstrap vcpkg
         if: steps.vcpkg-cache.outputs.cache-hit != 'true'
@@ -242,8 +244,10 @@ jobs:
               $cfgPath = $env:PKG_CONFIG -replace '\\', '/'
               $content = Get-Content $infoFile -Raw
               $patched = $content -replace 'if\(DEFINED ENV\{PKG_CONFIG\}\)', ('if(EXISTS "' + $cfgPath + '")')
-              if ($patched -ne $content) { Set-Content $infoFile $patched -NoNewline; echo "::warning title=vcpkg-pkgcfg::patched PKGCONFIG info file to EXISTS $cfgPath" }
+              $patched = $patched -replace '\$ENV\{PKG_CONFIG\}', $cfgPath
+              if ($patched -ne $content) { Set-Content $infoFile $patched -NoNewline; echo "::warning title=vcpkg-pkgcfg::patched PKGCONFIG info file (condition and body) to $cfgPath" }
             }
+            echo "PKG_CONFIG=$($env:PKG_CONFIG -replace '\\', '/')" >> $env:GITHUB_ENV
           }
           Remove-Item Env:VCPKG_MANIFEST_DIR -ErrorAction SilentlyContinue
           Set-Location $env:RUNNER_TEMP
@@ -361,7 +365,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/vcpkg
-          key: vcpkg-2023.10.19-${{ runner.os }}-${{ runner.arch }}-v2
+          key: vcpkg-2023.10.19-${{ runner.os }}-${{ runner.arch }}-${{ env.VCPKG_TARGET_TRIPLET }}-v3
 
       - name: Bootstrap vcpkg
         if: steps.vcpkg-cache.outputs.cache-hit != 'true'
@@ -489,7 +493,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/vcpkg
-          key: vcpkg-2023.10.19-${{ runner.os }}-${{ runner.arch }}-v2
+          key: vcpkg-2023.10.19-${{ runner.os }}-${{ runner.arch }}-${{ env.VCPKG_TARGET_TRIPLET }}-v3
 
       - name: Bootstrap vcpkg
         if: steps.vcpkg-cache.outputs.cache-hit != 'true'
@@ -589,12 +593,16 @@ jobs:
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android21-clang"
           SYSROOT="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
           export RUSTFLAGS="-Lnative=$SYSROOT/usr/lib/aarch64-linux-android -Lnative=$SYSROOT/usr/lib/aarch64-linux-android/21"
+          export NO_PKG_CONFIG_libvpx=1 NO_PKG_CONFIG_libyuv=1 NO_PKG_CONFIG_aom=1
+          LIBVPX="$VCPKG_ROOT/installed/arm64-android/lib/libvpx.a"
+          if [ -f "$LIBVPX" ]; then "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objdump" -f "$LIBVPX" 2>/dev/null | grep -m1 "file format" | while IFS= read -r l; do echo "::warning title=android-vpx::libvpx.a $l"; done || true; else echo "::warning title=android-vpx::libvpx.a MISSING at $LIBVPX"; fi
+          pkg-config --modversion vpx 2>/dev/null | while IFS= read -r l; do echo "::warning title=android-vpx::host pkg-config vpx=$l"; done || true
           echo "::warning title=android-ndk::NDK=$ANDROID_NDK_HOME"
           find "$ANDROID_NDK_HOME" -name "libndk_compat.a" 2>/dev/null | head -2 | while IFS= read -r l; do echo "::warning title=android-ndk::found $l"; done || true
           ls "$SYSROOT/usr/lib/aarch64-linux-android/" 2>/dev/null | grep -i compat | while IFS= read -r l; do echo "::warning title=android-ndk::sysroot-lib: $l"; done || true
           cargo ndk -t arm64-v8a -o flutter/android/app/src/main/jniLibs build --lib --release --features flutter 2>&1 | tee build-rust.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -A4 -E "error(\[|:)" build-rust.log | head -18 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build-rust.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
+          if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -A4 -E "error(\[|:)" build-rust.log | head -18 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; grep -rh "rustc-link-search" target/aarch64-linux-android/release/build/scrap-*/output 2>/dev/null | sort -u | head -4 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build-rust.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
           exit $ec
 
       - name: Setup Android signing (optional)

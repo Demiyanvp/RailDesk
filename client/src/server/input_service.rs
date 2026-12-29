@@ -732,7 +732,10 @@ pub fn handle_pointer(evt: &PointerDeviceEvent, conn: i32) {
     {
         use hbb_common::message_proto::touch_event::Union as TouchUnion;
         match &te.union {
-            Some(TouchUnion::PanStart(p)) | Some(TouchUnion::PanUpdate(p)) => {
+            Some(TouchUnion::PanStart(p)) => {
+                super::host_control::record_synthetic_mouse_move(p.x, p.y)
+            }
+            Some(TouchUnion::PanUpdate(p)) => {
                 super::host_control::record_synthetic_mouse_move(p.x, p.y)
             }
             _ => {}
