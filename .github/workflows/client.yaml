@@ -93,7 +93,7 @@ jobs:
           "${{ github.workspace }}/vcpkg/vcpkg" version >> vcpkg-install.log 2>&1 || true
           "${{ github.workspace }}/vcpkg/vcpkg" install libvpx libyuv opus aom --triplet x64-linux 2>&1 | tee -a vcpkg-install.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then echo "::error title=vcpkg::vcpkg exit=$ec"; grep -A3 "CMake Error at" vcpkg-install.log | head -8 | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; grep -inE "error|failed" vcpkg-install.log | head -6 | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; tail -3 vcpkg-install.log | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; fi
+          if [ "$ec" -ne 0 ]; then echo "::error title=vcpkg::vcpkg exit=$ec"; grep -A8 "CMake Error at" vcpkg-install.log | head -16 | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; grep -inE "error|failed" vcpkg-install.log | head -6 | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; tail -3 vcpkg-install.log | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; fi
           exit $ec
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.75.0
@@ -161,7 +161,7 @@ jobs:
           set +e
           python3 build.py --flutter 2>&1 | tee build.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -E "^error|error\[|panicked at|error:" build.log | head -8 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; grep -inE "exception|failed" build.log | head -3 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
+          if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -A4 -E "^error(\[|:)" build.log | head -18 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; grep -inE "exception|failed" build.log | head -3 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
           exit $ec
 
       - name: Upload artifact
@@ -248,9 +248,14 @@ jobs:
           Set-Location $env:RUNNER_TEMP
           Get-Item "${{ github.workspace }}\vcpkg\vcpkg.exe" -ErrorAction SilentlyContinue | Out-File vcpkg-install.log
           & "${{ github.workspace }}\vcpkg\vcpkg.exe" version 2>&1 | Tee-Object -FilePath vcpkg-install.log -Append
-          & "${{ github.workspace }}\vcpkg\vcpkg.exe" install libvpx libyuv opus aom --triplet x64-windows-static 2>&1 | Tee-Object -FilePath vcpkg-install.log -Append
-          $ec=1; if ($LASTEXITCODE -eq 0) { $ec=0 }
-          if ($ec -ne 0) { echo "::error title=vcpkg::vcpkg exit=$ec"; Select-String -Path vcpkg-install.log -Pattern 'error|failed' | Select-Object -First 8 | ForEach-Object { echo "::error title=vcpkg::$($_.Line)" }; Get-Content vcpkg-install.log -Tail 4 | ForEach-Object { echo "::error title=vcpkg::$_" } }
+          $ec=1
+          foreach ($attempt in 1..2) {
+            & "${{ github.workspace }}\vcpkg\vcpkg.exe" install libvpx libyuv opus aom --triplet x64-windows-static 2>&1 | Tee-Object -FilePath vcpkg-install.log -Append
+            if ($LASTEXITCODE -eq 0) { $ec=0; break }
+            echo "::warning title=vcpkg::install attempt $attempt failed"
+            Start-Sleep -Seconds 10
+          }
+          if ($ec -ne 0) { echo "::error title=vcpkg::vcpkg exit=$ec"; Select-String -Path vcpkg-install.log -Pattern 'CMake Error|error:|Failed to download|BUILD_FAILED|does not match' -Context 0,6 | Select-Object -First 2 | ForEach-Object { echo "::error title=vcpkg::$($_.Line)"; $_.Context.PostContext | ForEach-Object { echo "::error title=vcpkg::$_" } }; Get-Content vcpkg-install.log -Tail 4 | ForEach-Object { echo "::error title=vcpkg::$_" } }
           exit $ec
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.75.0
@@ -318,7 +323,7 @@ jobs:
         run: |
           python build.py --flutter --skip-portable-pack 2>&1 | Tee-Object -FilePath build.log
           $ec=1; if ($LASTEXITCODE -eq 0) { $ec=0 }
-          if ($ec -ne 0) { echo "::error title=build::exit=$ec"; Select-String -Path build.log -Pattern '^error|error\[|panicked at|error:' | Select-Object -First 8 | ForEach-Object { $l=$_.Line; if ($l.Length -gt 300) { $l=$l.Substring(0,300) }; echo "::error title=build::$l" }; Get-Content build.log -Tail 3 | ForEach-Object { echo "::error title=build::tail: $_" } }
+          if ($ec -ne 0) { echo "::error title=build::exit=$ec"; Select-String -Path build.log -Pattern '^error|error\[|panicked at|error:' -Context 0,4 | Select-Object -First 2 | ForEach-Object { $l=$_.Line; if ($l.Length -gt 300) { $l=$l.Substring(0,300) }; echo "::error title=build::$l"; $_.Context.PostContext | ForEach-Object { $c=$_; if ($c.Length -gt 300) { $c=$c.Substring(0,300) }; echo "::error title=build::$c" } }; Get-Content build.log -Tail 3 | ForEach-Object { echo "::error title=build::tail: $_" } }
           exit $ec
 
       - name: Pack Windows build into zip
@@ -372,7 +377,7 @@ jobs:
           export CMAKE_POLICY_VERSION_MINIMUM=3.5
           "${{ github.workspace }}/vcpkg/vcpkg" install libvpx libyuv opus aom --triplet arm64-osx 2>&1 | tee -a vcpkg-install.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then echo "::error title=vcpkg::vcpkg exit=$ec"; grep -A3 "CMake Error at" vcpkg-install.log | head -8 | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; grep -inE "error|failed" vcpkg-install.log | head -6 | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; tail -3 vcpkg-install.log | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; fi
+          if [ "$ec" -ne 0 ]; then echo "::error title=vcpkg::vcpkg exit=$ec"; grep -A8 "CMake Error at" vcpkg-install.log | head -16 | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; grep -inE "error|failed" vcpkg-install.log | head -6 | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; tail -3 vcpkg-install.log | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; fi
           exit $ec
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.75.0
@@ -440,7 +445,7 @@ jobs:
           set +e
           python3 build.py --flutter 2>&1 | tee build.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -E "^error|error\[|panicked at|error:" build.log | head -8 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; grep -inE "exception|failed" build.log | head -3 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
+          if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -A4 -E "^error(\[|:)" build.log | head -18 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; grep -inE "exception|failed" build.log | head -3 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
           exit $ec
 
       - name: Upload artifact
@@ -499,7 +504,7 @@ jobs:
           "${{ github.workspace }}/vcpkg/vcpkg" version >> vcpkg-install.log 2>&1 || true
           "${{ github.workspace }}/vcpkg/vcpkg" install libvpx libyuv opus aom oboe libjpeg-turbo --triplet arm64-android 2>&1 | tee -a vcpkg-install.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then echo "::error title=vcpkg::vcpkg exit=$ec"; grep -A3 "CMake Error at" vcpkg-install.log | head -8 | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; grep -inE "error|failed" vcpkg-install.log | head -6 | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; tail -3 vcpkg-install.log | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; fi
+          if [ "$ec" -ne 0 ]; then echo "::error title=vcpkg::vcpkg exit=$ec"; grep -A8 "CMake Error at" vcpkg-install.log | head -16 | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; grep -inE "error|failed" vcpkg-install.log | head -6 | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; tail -3 vcpkg-install.log | while IFS= read -r l; do echo "::error title=vcpkg::$l"; done || true; fi
           exit $ec
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.75.0
@@ -585,7 +590,7 @@ jobs:
           ls "$SYSROOT/usr/lib/aarch64-linux-android/" 2>/dev/null | grep -i compat | while IFS= read -r l; do echo "::warning title=android-ndk::sysroot-lib: $l"; done || true
           cargo ndk -t arm64-v8a -o flutter/android/app/src/main/jniLibs build --lib --release --features flutter 2>&1 | tee build-rust.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -E "^error|error\[|panicked at|error:" build-rust.log | head -8 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build-rust.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
+          if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -A4 -E "^error(\[|:)" build-rust.log | head -18 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build-rust.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
           exit $ec
 
       - name: Setup Android signing (optional)
@@ -610,7 +615,7 @@ jobs:
           set +e
           flutter build apk --release --target-platform android-arm64 2>&1 | tee build.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -E "^error|error\[|panicked at|error:|FAILURE|What went wrong" build.log | head -8 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
+          if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -A4 -E "^error(\[|:)|FAILURE|What went wrong" build.log | head -18 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
           exit $ec
 
       - name: Collect APK
