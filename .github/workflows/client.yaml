@@ -696,6 +696,25 @@ jobs:
           if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -A4 -E "error(\[|:)" build-rust.log | head -18 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; grep -rh "rustc-link-search" target/aarch64-linux-android/release/build/scrap-*/output 2>/dev/null | sort -u | head -4 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build-rust.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
           exit $ec
 
+      # build.py normally renames liblibraildesk.so -> libraildesk.so and bundles
+      # libc++_shared.so; cargo-ndk does neither. Without both, loadLibrary("raildesk")
+      # and Dart FFI open('libraildesk.so') fail at startup (instant crash, black frame).
+      - name: Fix jniLibs artifacts (rename + libc++_shared)
+        run: |
+          set -e
+          J=client/flutter/android/app/src/main/jniLibs/arm64-v8a
+          ls -la "$J"
+          if [ -f "$J/liblibraildesk.so" ] && [ ! -f "$J/libraildesk.so" ]; then
+            mv "$J/liblibraildesk.so" "$J/libraildesk.so"
+          fi
+          if [ ! -f "$J/libc++_shared.so" ]; then
+            SRC=$(find "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt" -name "libc++_shared.so" -path "*aarch64-linux-android*" | head -n 1)
+            echo "libc++_shared.so source: $SRC"
+            test -n "$SRC"
+            cp "$SRC" "$J/libc++_shared.so"
+          fi
+          ls -la "$J"
+
       - name: Setup Android signing (optional)
         if: env.ANDROID_KEYSTORE_BASE64 != ''
         env:
@@ -723,7 +742,12 @@ jobs:
           exit $ec
 
       - name: Collect APK
-        run: cp client/flutter/build/app/outputs/flutter-apk/app-release.apk raildesk-android-arm64.apk
+        run: |
+          cp client/flutter/build/app/outputs/flutter-apk/app-release.apk raildesk-android-arm64.apk
+          unzip -l raildesk-android-arm64.apk | grep -E "lib/arm64-v8a/(libraildesk|libc\+\+_shared)\.so" || true
+          unzip -l raildesk-android-arm64.apk | grep -q "lib/arm64-v8a/libraildesk.so" || { echo "::error title=android-libs::libraildesk.so missing in APK"; exit 1; }
+          unzip -l raildesk-android-arm64.apk | grep -q "lib/arm64-v8a/libc++_shared.so" || { echo "::error title=android-libs::libc++_shared.so missing in APK"; exit 1; }
+          if unzip -l raildesk-android-arm64.apk | grep -q "liblibraildesk.so"; then echo "::error title=android-libs::liblibraildesk.so shipped instead of libraildesk.so"; exit 1; fi
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
