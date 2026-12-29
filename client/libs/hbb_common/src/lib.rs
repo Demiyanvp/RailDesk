@@ -352,7 +352,7 @@ pub fn is_private_or_local_ip(ip: IpAddr) -> bool {
         }
         IpAddr::V6(v6) => {
             v6.is_loopback()
-                || v6.is_unicast_link_local()
+                || (v6.segments()[0] & 0xffc0) == 0xfe80
                 || (v6.segments()[0] & 0xfe00) == 0xfc00
         }
     }
