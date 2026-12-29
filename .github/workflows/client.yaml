@@ -154,7 +154,12 @@ jobs:
 
       - name: Build Linux .deb
         working-directory: client
-        run: python3 build.py --flutter
+        run: |
+          set +e
+          python3 build.py --flutter 2>&1 | tee build.log
+          ec=${PIPESTATUS[0]}
+          if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -E "^error|error\[|panicked at|error:" build.log | head -8 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; grep -inE "exception|failed" build.log | head -3 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
+          exit $ec
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -195,21 +200,40 @@ jobs:
       - name: Install vcpkg packages
         run: |
           echo "VCPKG_ROOT=${{ github.workspace }}\vcpkg" >> $env:GITHUB_ENV
-          $pkgcfg = Get-Command pkg-config -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $pkgcfg) { $pkgcfg = Get-Command pkgconf -ErrorAction SilentlyContinue | Select-Object -First 1 }
-          if (-not $pkgcfg) {
+          $pkgBin = Join-Path $env:RUNNER_TEMP "pkgbin"
+          New-Item -ItemType Directory -Force -Path $pkgBin | Out-Null
+          $foundCfg = $null
+          foreach ($n in @("pkg-config", "pkgconf")) {
+            $c = Get-Command $n -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($c) { $foundCfg = $c.Source; break }
+          }
+          if (-not $foundCfg) {
             foreach ($d in @("C:\msys64\usr\bin", "C:\msys64\mingw64\bin", "C:\tools\msys64\usr\bin")) {
-              if ((Test-Path (Join-Path $d "pkg-config.exe")) -or (Test-Path (Join-Path $d "pkgconf.exe"))) { $env:Path = "$d;$env:Path"; break }
+              foreach ($n in @("pkg-config.exe", "pkgconf.exe")) {
+                $cand = Join-Path $d $n
+                if (Test-Path $cand) { $foundCfg = $cand; break }
+              }
+              if ($foundCfg) { break }
             }
-            $pkgcfg = Get-Command pkg-config -ErrorAction SilentlyContinue | Select-Object -First 1
-            if (-not $pkgcfg) { $pkgcfg = Get-Command pkgconf -ErrorAction SilentlyContinue | Select-Object -First 1 }
           }
-          if (-not $pkgcfg) {
+          if (-not $foundCfg) {
             choco install -y pkgconfiglite *> $null
-            $env:Path = "C:\ProgramData\chocolatey\bin;$env:Path"
-            $pkgcfg = Get-Command pkg-config -ErrorAction SilentlyContinue | Select-Object -First 1
+            foreach ($n in @("pkg-config.exe", "pkgconf.exe")) {
+              $cand = Join-Path "C:\ProgramData\chocolatey\bin" $n
+              if (Test-Path $cand) { $foundCfg = $cand; break }
+            }
           }
-          if ($pkgcfg) { echo "pkg-config found: $($pkgcfg.Source)" } else { echo "::warning title=vcpkg::pkg-config not found on runner" }
+          if ($foundCfg) {
+            if ((Split-Path $foundCfg -Leaf) -eq "pkg-config.exe") {
+              $env:Path = "$(Split-Path $foundCfg -Parent);$env:Path"
+            } else {
+              Copy-Item $foundCfg (Join-Path $pkgBin "pkg-config.exe") -Force
+              $env:Path = "$pkgBin;$env:Path"
+            }
+            echo "::warning title=vcpkg-pkgcfg::using $foundCfg"
+          } else {
+            echo "::warning title=vcpkg-pkgcfg::no pkg-config/pkgconf found via PATH, MSYS2 dirs or chocolatey"
+          }
           Remove-Item Env:VCPKG_MANIFEST_DIR -ErrorAction SilentlyContinue
           Set-Location $env:RUNNER_TEMP
           Get-Item "${{ github.workspace }}\vcpkg\vcpkg.exe" -ErrorAction SilentlyContinue | Out-File vcpkg-install.log
@@ -281,7 +305,11 @@ jobs:
 
       - name: Build Windows app
         working-directory: client
-        run: python build.py --flutter --skip-portable-pack
+        run: |
+          python build.py --flutter --skip-portable-pack 2>&1 | Tee-Object -FilePath build.log
+          $ec=1; if ($LASTEXITCODE -eq 0) { $ec=0 }
+          if ($ec -ne 0) { echo "::error title=build::exit=$ec"; Select-String -Path build.log -Pattern '^error|error\[|panicked at|error:' | Select-Object -First 8 | ForEach-Object { $l=$_.Line; if ($l.Length -gt 300) { $l=$l.Substring(0,300) }; echo "::error title=build::$l" }; Get-Content build.log -Tail 3 | ForEach-Object { echo "::error title=build::tail: $_" } }
+          exit $ec
 
       - name: Pack Windows build into zip
         run: |
@@ -398,7 +426,12 @@ jobs:
 
       - name: Build macOS .dmg
         working-directory: client
-        run: python3 build.py --flutter
+        run: |
+          set +e
+          python3 build.py --flutter 2>&1 | tee build.log
+          ec=${PIPESTATUS[0]}
+          if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -E "^error|error\[|panicked at|error:" build.log | head -8 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; grep -inE "exception|failed" build.log | head -3 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
+          exit $ec
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -550,7 +583,12 @@ jobs:
 
       - name: Build APK (arm64)
         working-directory: client/flutter
-        run: flutter build apk --release --target-platform android-arm64
+        run: |
+          set +e
+          flutter build apk --release --target-platform android-arm64 2>&1 | tee build.log
+          ec=${PIPESTATUS[0]}
+          if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -E "^error|error\[|panicked at|error:|FAILURE|What went wrong" build.log | head -8 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
+          exit $ec
 
       - name: Collect APK
         run: cp client/flutter/build/app/outputs/flutter-apk/app-release.apk raildesk-android-arm64.apk
