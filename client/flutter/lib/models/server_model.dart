@@ -835,6 +835,8 @@ class Client {
   bool fromSwitch = false;
   bool inVoiceCall = false;
   bool incomingVoiceCall = false;
+  bool hostReclaimed = false;
+  bool showOperatorCursor = false;
 
   RxInt unreadChatMessageCount = 0.obs;
 
