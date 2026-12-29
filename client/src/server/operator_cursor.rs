@@ -244,7 +244,7 @@ mod windows_impl {
             bmi.bmiHeader.biPlanes = 1;
             bmi.bmiHeader.biBitCount = 32;
             bmi.bmiHeader.biCompression = BI_RGB;
-            let mut bits: *mut c_void = std::ptr::null_mut();
+            let mut bits: *mut winapi::ctypes::c_void = std::ptr::null_mut();
             let bitmap = CreateDIBSection(
                 dc,
                 &bmi as *const BITMAPINFO,
@@ -276,7 +276,7 @@ mod windows_impl {
                 cy: OVERLAY_SIZE,
             };
             let mut src = POINT { x: 0, y: 0 };
-            let blend = BLENDFUNCTION {
+            let mut blend = BLENDFUNCTION {
                 BlendOp: AC_SRC_OVER as u8,
                 BlendFlags: 0,
                 SourceConstantAlpha: 255,
@@ -290,7 +290,7 @@ mod windows_impl {
                 self.mem_dc,
                 &mut src,
                 0 as COLORREF,
-                &blend as *const BLENDFUNCTION,
+                &mut blend,
                 ULW_ALPHA,
             );
         }
