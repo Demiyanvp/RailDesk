@@ -744,12 +744,58 @@ jobs:
         with:
           path: artifacts
 
+      # Rename assets to the official download-center naming scheme
+      # (https://raildesk.ru/download/) and add SHA256SUMS + notes.
+      - name: Stage release assets (site-style names + SHA256)
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          ver="${TAG#v}"
+          mkdir -p release-assets
+          deb=$(find artifacts -name '*.deb' | head -n 1)
+          dmg=$(find artifacts -name '*.dmg' | head -n 1)
+          zipf=$(find artifacts -name '*.zip' | head -n 1)
+          apk=$(find artifacts -name '*.apk' | head -n 1)
+          test -n "$deb" && test -n "$dmg" && test -n "$zipf" && test -n "$apk"
+          cp "$deb" "release-assets/raildesk-${ver}-Linux-x86_64-stable.deb"
+          cp "$zipf" "release-assets/raildesk-${ver}-Windows-x86_64-stable.zip"
+          cp "$dmg" "release-assets/raildesk-macos-apple-silicon.dmg"
+          cp "$apk" "release-assets/raildesk-android-${ver}.apk"
+          cd release-assets
+          sha256sum raildesk-* > SHA256SUMS.txt
+          {
+            echo "## RailDesk ${ver}"
+            echo
+            echo "Сборка клиента RailDesk для Windows, GNU/Linux, macOS (Apple Silicon) и Android. Имена файлов — как в официальном центре загрузки (https://raildesk.ru/download/)."
+            echo
+            echo "**Внимание: эта сборка не подписана** (нет code-signing сертификата Windows/macOS и релизного ключа Android) — операционная система может показать предупреждение при установке."
+            echo
+            echo "### Платформы"
+            echo
+            echo "- **Windows (x86_64)** — Windows 10/11, портативная .zip-архива (распаковать и запустить .exe)."
+            echo "- **GNU/Linux (x86_64)** — .deb для DEB-based дистрибутивов."
+            echo "- **macOS Apple Silicon** — macOS 11+, .dmg для M1/M2/M3/M4 и новее."
+            echo "- **Android (ARM64)** — .apk, пакет one.krass.raildesk."
+            echo
+            echo "### SHA256"
+            echo
+            echo '```'
+            cat SHA256SUMS.txt
+            echo '```'
+            echo
+            echo "Полный список хешей также в файле SHA256SUMS.txt."
+          } > ../release-notes.md
+          ls -l
+          cat ../release-notes.md
+
       - name: Publish to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
+          name: RailDesk ${{ github.ref_name }}
+          body_path: release-notes.md
+          generate_release_notes: false
           files: |
-            artifacts/**/*.deb
-            artifacts/**/*.dmg
-            artifacts/**/*.zip
-            artifacts/**/*.apk
+            release-assets/*
