@@ -230,6 +230,8 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("pass_through_os_tip", ""),
         ("Custom combinations", ""),
         ("Port Forward", ""),
+        ("Nearby (LAN)", ""),
+        ("No devices found in LAN", ""),
         ("Follow remote window focus", ""),
         ("default_proxy_tip", "Default protocol and port are Socks5 and 1080"),
         ("no_audio_input_device_tip", "No audio input device found."),

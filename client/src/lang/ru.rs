@@ -381,6 +381,8 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("pass_through_os_tip", "Windows может блокировать Win+L и Ctrl+Alt+Del на уровне ОС; для Ctrl+Alt+Del также есть кнопка в меню сессии."),
         ("Custom combinations", "Свои сочетания"),
         ("Port Forward", "Проброс портов"),
+        ("Nearby (LAN)", "Рядом в сети"),
+        ("No devices found in LAN", "Устройства в локальной сети не найдены"),
         ("Write a message", "Написать сообщение"),
         ("Prompt", "Подсказка"),
         ("Please wait for confirmation of UAC...", "Дождитесь подтверждения UAC..."),

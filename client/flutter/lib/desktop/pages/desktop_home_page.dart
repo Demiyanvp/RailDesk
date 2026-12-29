@@ -52,12 +52,120 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   var watchIsInputMonitoring = false;
   var watchIsCanRecordAudio = false;
   Timer? _updateTimer;
+  Timer? _lanTimer;
+  List<dynamic> _lanPeers = [];
+  String _lastLanJson = '';
   bool isCardClosed = false;
 
   final RxBool _editHover = false.obs;
   final RxBool _block = false.obs;
 
   final GlobalKey _childKey = GlobalKey();
+
+  void _loadLanPeers() {
+    try {
+      final json = bind.mainGetLanPeers();
+      if (json == _lastLanJson) {
+        return;
+      }
+      _lastLanJson = json;
+      final decoded = jsonDecode(json);
+      if (mounted && decoded is List) {
+        setState(() => _lanPeers = decoded);
+      }
+    } catch (_) {}
+  }
+
+  Widget buildDiscoveredPeers(BuildContext context) {
+    if (_lanTimer == null) {
+      bind.mainDiscover();
+      _lanTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+        _loadLanPeers();
+      });
+      Future.microtask(_loadLanPeers);
+    }
+    final peers = _lanPeers;
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.wifi_find_rounded, size: 16),
+              const SizedBox(width: 6),
+              Text(translate('Nearby (LAN)'),
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              const Spacer(),
+              IconButton(
+                icon: const Icon(Icons.refresh, size: 18),
+                tooltip: translate('Refresh'),
+                onPressed: () {
+                  bind.mainDiscover();
+                  _lastLanJson = '';
+                  _loadLanPeers();
+                },
+              ),
+            ],
+          ),
+          if (peers.isEmpty)
+            Text(translate('No devices found in LAN'))
+          else
+            for (final p in peers)
+              Builder(builder: (context) {
+                final id = '${p['id'] ?? ''}';
+                final hostname = '${p['hostname'] ?? ''}';
+                final username = '${p['username'] ?? ''}';
+                final platform = '${p['platform'] ?? ''}';
+                final title = hostname.isNotEmpty ? hostname : id;
+                final subtitle = [
+                  if (username.isNotEmpty) username,
+                  id,
+                  if (platform.isNotEmpty) platform
+                ].join(' · ');
+                return ListTile(
+                  dense: true,
+                  leading:
+                      const Icon(Icons.desktop_windows_outlined, size: 20),
+                  title: Text(title,
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: Text(subtitle,
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.power_settings_new, size: 18),
+                        tooltip: translate('WOL'),
+                        onPressed: () => bind.mainWol(id: id),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.open_in_new, size: 18),
+                        tooltip: translate('Connect'),
+                        onPressed: () => connectMainDesktop(id,
+                            isFileTransfer: false,
+                            isViewCamera: false,
+                            isTerminal: false,
+                            isTcpTunneling: false,
+                            isRDP: false),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close, size: 18),
+                        tooltip: translate('Remove'),
+                        onPressed: () {
+                          bind.mainRemoveDiscovered(id: id);
+                          _lastLanJson = '';
+                          _loadLanPeers();
+                        },
+                      ),
+                    ],
+                  ),
+                );
+              }),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -96,6 +204,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       buildTip(context),
       if (!isOutgoingOnly) buildIDBoard(context),
       if (!isOutgoingOnly) buildPasswordBoard(context),
+      if (!isOutgoingOnly) buildDiscoveredPeers(context),
       FutureBuilder<Widget>(
         future: Future.value(
             Obx(() => buildHelpCards(stateGlobal.updateUrl.value))),
@@ -856,6 +965,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
 
   @override
   void dispose() {
+    _lanTimer?.cancel();
     _uniLinksSubscription?.cancel();
     Get.delete<RxBool>(tag: 'stop-service');
     _updateTimer?.cancel();
