@@ -251,13 +251,7 @@ jobs:
           }
           $gitUsrBin = "C:\Program Files\Git\usr\bin"
           $makeSrc = $null
-          foreach ($cand in @("$gitUsrBin\make.exe", "C:\Strawberry\c\bin\mingw32-make.exe", "C:\Strawberry\c\bin\make.exe", "C:\ProgramData\chocolatey\bin\make.exe", "C:\tools\mingw64\bin\mingw32-make.exe")) {
-            if (Test-Path $cand) { $makeSrc = $cand; break }
-          }
-          if (-not $makeSrc) {
-            $gc = Get-Command make.exe, mingw32-make.exe, gmake.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($gc) { $makeSrc = $gc.Source }
-          }
+          if (Test-Path "$gitUsrBin\make.exe") { $makeSrc = "$gitUsrBin\make.exe" }
           if (-not $makeSrc) {
             try {
               [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -270,9 +264,18 @@ jobs:
                 New-Item -ItemType Directory -Force -Path $extractDir | Out-Null
                 & tar.exe -xf $pkgPath -C $extractDir
                 $maybeMake = Join-Path $extractDir "usr\bin\make.exe"
-                if (Test-Path $maybeMake) { $makeSrc = $maybeMake }
+                if (Test-Path $maybeMake) { $makeSrc = $maybeMake; echo "::warning title=vcpkg-msys::using downloaded MSYS2 make package $pkg" }
               }
-            } catch { echo "::warning title=vcpkg-msys::make download fallback failed: $($_.Exception.Message)" }
+            } catch { echo "::warning title=vcpkg-msys::MSYS2 make download failed: $($_.Exception.Message)" }
+          }
+          if (-not $makeSrc) {
+            foreach ($cand in @("C:\mingw64\bin\make.exe", "C:\Strawberry\c\bin\mingw32-make.exe", "C:\Strawberry\c\bin\make.exe", "C:\ProgramData\chocolatey\bin\make.exe", "C:\tools\mingw64\bin\mingw32-make.exe")) {
+              if (Test-Path $cand) { $makeSrc = $cand; break }
+            }
+          }
+          if (-not $makeSrc) {
+            $gc = Get-Command make.exe, mingw32-make.exe, gmake.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($gc) { $makeSrc = $gc.Source }
           }
           if ($makeSrc -and (Test-Path "$gitUsrBin\bash.exe")) {
             $staging = Join-Path $env:RUNNER_TEMP "msysroot"
@@ -307,6 +310,7 @@ jobs:
             Start-Sleep -Seconds 10
           }
           if ($ec -ne 0) { echo "::error title=vcpkg::vcpkg exit=$ec"; Select-String -Path vcpkg-install.log -Pattern 'CMake Error|error:|Failed to download|BUILD_FAILED|does not match' -Context 0,6 | Select-Object -First 2 | ForEach-Object { echo "::error title=vcpkg::$($_.Line)"; $_.Context.PostContext | ForEach-Object { echo "::error title=vcpkg::$_" } }; Get-Content vcpkg-install.log -Tail 4 | ForEach-Object { echo "::error title=vcpkg::$_" } }
+          if ($ec -ne 0) { $errLog = "${{ github.workspace }}\vcpkg\buildtrees\libvpx\generate-x64-windows-static-err.log"; if (Test-Path $errLog) { Get-Content $errLog -Tail 6 | ForEach-Object { echo "::error title=vcpkg-libvpx::$_" } } }
           exit $ec
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.75.0
