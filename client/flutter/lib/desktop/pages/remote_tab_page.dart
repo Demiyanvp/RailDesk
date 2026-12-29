@@ -308,6 +308,24 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
       }
     }
 
+    menu.add(MenuEntryButton<String>(
+      childBuilder: (TextStyle? style) => Text(
+        translate('Port Forward'),
+        style: style,
+      ),
+      proc: () async {
+        await connectMainDesktop(peerId ?? '',
+            isFileTransfer: false,
+            isViewCamera: false,
+            isTerminal: false,
+            isTcpTunneling: true,
+            isRDP: false);
+      },
+      padding: padding,
+      dismissOnClicked: true,
+      dismissCallback: cancelFunc,
+    ));
+
     menu.addAll([
       MenuEntryDivider<String>(),
       MenuEntryButton<String>(
