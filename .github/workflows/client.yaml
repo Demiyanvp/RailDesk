@@ -78,7 +78,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/vcpkg
-          key: vcpkg-2023.10.19-${{ runner.os }}-${{ runner.arch }}-${{ env.VCPKG_TARGET_TRIPLET }}-v3
+          key: vcpkg-2023.10.19-${{ runner.os }}-${{ runner.arch }}-${{ env.VCPKG_TARGET_TRIPLET }}-v4
 
       - name: Bootstrap vcpkg
         if: steps.vcpkg-cache.outputs.cache-hit != 'true'
@@ -194,7 +194,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/vcpkg
-          key: vcpkg-2023.10.19-${{ runner.os }}-${{ runner.arch }}-${{ env.VCPKG_TARGET_TRIPLET }}-v3
+          key: vcpkg-2023.10.19-${{ runner.os }}-${{ runner.arch }}-${{ env.VCPKG_TARGET_TRIPLET }}-v4
 
       - name: Bootstrap vcpkg
         if: steps.vcpkg-cache.outputs.cache-hit != 'true'
@@ -278,10 +278,24 @@ jobs:
             if ($gc) { $makeSrc = $gc.Source }
           }
           if ($makeSrc -and (Test-Path "$gitUsrBin\bash.exe")) {
-            $staging = Join-Path $env:RUNNER_TEMP "msysroot"
-            New-Item -ItemType Directory -Force -Path (Join-Path $staging "usr") | Out-Null
-            Copy-Item $gitUsrBin (Join-Path $staging "usr\bin") -Recurse -Force
-            Copy-Item $makeSrc (Join-Path $staging "usr\bin\make.exe") -Force
+            $gitRoot = "C:\Program Files\Git"
+            $staging = $gitRoot
+            $stagingOk = $false
+            try {
+              $destMake = Join-Path $gitUsrBin "make.exe"
+              if ($makeSrc -ne $destMake) { Copy-Item $makeSrc $destMake -Force -ErrorAction Stop }
+              $stagingOk = $true
+              echo "::warning title=vcpkg-msys::using Git install in place at $gitRoot (make copied in)"
+            } catch {
+              echo "::warning title=vcpkg-msys::cannot copy make into Git usr\bin ($($_.Exception.Message)); falling back to staging copy"
+            }
+            if (-not $stagingOk) {
+              $staging = Join-Path $env:RUNNER_TEMP "msysroot"
+              New-Item -ItemType Directory -Force -Path $staging | Out-Null
+              Copy-Item (Join-Path $gitRoot "usr") (Join-Path $staging "usr") -Recurse -Force
+              Copy-Item (Join-Path $gitRoot "bin") (Join-Path $staging "bin") -Recurse -Force
+              Copy-Item $makeSrc (Join-Path $staging "usr\bin\make.exe") -Force
+            }
             $stagingFwd = $staging -replace '\\', '/'
             $amFile = "${{ github.workspace }}\vcpkg\scripts\cmake\vcpkg_acquire_msys.cmake"
             if (Test-Path $amFile) {
@@ -309,8 +323,8 @@ jobs:
             echo "::warning title=vcpkg::install attempt $attempt failed"
             Start-Sleep -Seconds 10
           }
+          if ($ec -ne 0) { foreach ($nm in @("generate-x64-windows-static-err.log", "generate-x64-windows-static-out.log")) { $p = Join-Path "${{ github.workspace }}\vcpkg\buildtrees\libvpx" $nm; if (Test-Path $p) { echo "::error title=vcpkg-libvpx::($nm)"; Get-Content $p -Tail 6 | ForEach-Object { echo "::error title=vcpkg-libvpx::$_" } } } }
           if ($ec -ne 0) { echo "::error title=vcpkg::vcpkg exit=$ec"; Select-String -Path vcpkg-install.log -Pattern 'CMake Error|error:|Failed to download|BUILD_FAILED|does not match' -Context 0,6 | Select-Object -First 2 | ForEach-Object { echo "::error title=vcpkg::$($_.Line)"; $_.Context.PostContext | ForEach-Object { echo "::error title=vcpkg::$_" } }; Get-Content vcpkg-install.log -Tail 4 | ForEach-Object { echo "::error title=vcpkg::$_" } }
-          if ($ec -ne 0) { $errLog = "${{ github.workspace }}\vcpkg\buildtrees\libvpx\generate-x64-windows-static-err.log"; if (Test-Path $errLog) { Get-Content $errLog -Tail 6 | ForEach-Object { echo "::error title=vcpkg-libvpx::$_" } } }
           exit $ec
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.75.0
@@ -415,7 +429,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/vcpkg
-          key: vcpkg-2023.10.19-${{ runner.os }}-${{ runner.arch }}-${{ env.VCPKG_TARGET_TRIPLET }}-v3
+          key: vcpkg-2023.10.19-${{ runner.os }}-${{ runner.arch }}-${{ env.VCPKG_TARGET_TRIPLET }}-v4
 
       - name: Bootstrap vcpkg
         if: steps.vcpkg-cache.outputs.cache-hit != 'true'
@@ -543,7 +557,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/vcpkg
-          key: vcpkg-2023.10.19-${{ runner.os }}-${{ runner.arch }}-${{ env.VCPKG_TARGET_TRIPLET }}-v3
+          key: vcpkg-2023.10.19-${{ runner.os }}-${{ runner.arch }}-${{ env.VCPKG_TARGET_TRIPLET }}-v4
 
       - name: Bootstrap vcpkg
         if: steps.vcpkg-cache.outputs.cache-hit != 'true'

@@ -11,7 +11,7 @@ class AppDelegate: FlutterAppDelegate {
         let copyright = info?["NSHumanReadableCopyright"] as? String ?? ""
         NSApplication.shared.orderFrontStandardAboutPanel(options: [
             .applicationVersion: version,
-            .copyright: copyright,
+            NSApplication.AboutPanelOptionKey(rawValue: "Copyright"): copyright,
         ])
     }
 
