@@ -765,27 +765,46 @@ jobs:
           cp "$apk" "release-assets/raildesk-android-${ver}.apk"
           cd release-assets
           sha256sum raildesk-* > SHA256SUMS.txt
+          linux_name="raildesk-${ver}-Linux-x86_64-stable.deb"
+          windows_name="raildesk-${ver}-Windows-x86_64-stable.zip"
+          macos_name="raildesk-macos-apple-silicon.dmg"
+          android_name="raildesk-android-${ver}.apk"
+          linux_hash=$(sha256sum "$linux_name" | awk '{print $1}')
+          windows_hash=$(sha256sum "$windows_name" | awk '{print $1}')
+          macos_hash=$(sha256sum "$macos_name" | awk '{print $1}')
+          android_hash=$(sha256sum "$android_name" | awk '{print $1}')
           {
-            echo "## RailDesk ${ver}"
+            echo "## RailDesk ${ver} — клиент для Windows, Linux, macOS и Android"
             echo
-            echo "Сборка клиента RailDesk для Windows, GNU/Linux, macOS (Apple Silicon) и Android. Имена файлов — как в официальном центре загрузки (https://raildesk.ru/download/)."
+            echo "Сборка клиента RailDesk. Названия файлов и подписи платформ — как в официальном центре загрузки (https://raildesk.ru/download/)."
             echo
-            echo "**Внимание: эта сборка не подписана** (нет code-signing сертификата Windows/macOS и релизного ключа Android) — операционная система может показать предупреждение при установке."
+            echo "### Файлы"
             echo
-            echo "### Платформы"
+            echo "| Файл | Что это | SHA256 |"
+            echo "| --- | --- | --- |"
+            echo "| \`$windows_name\` | **Windows** x86_64, Windows 10/11 — портативная .zip-архива: распаковать и запустить .exe | \`$windows_hash\` |"
+            echo "| \`$linux_name\` | **GNU/Linux binary** x86_64 — DEB-based Linux (.deb) | \`$linux_hash\` |"
+            echo "| \`$macos_name\` | **macOS Apple Silicon** — M1, M2, M3, M4 и новее, macOS 11+ (.dmg) | \`$macos_hash\` |"
+            echo "| \`$android_name\` | **Android** APK (ARM64), пакет one.krass.raildesk | \`$android_hash\` |"
             echo
-            echo "- **Windows (x86_64)** — Windows 10/11, портативная .zip-архива (распаковать и запустить .exe)."
-            echo "- **GNU/Linux (x86_64)** — .deb для DEB-based дистрибутивов."
-            echo "- **macOS Apple Silicon** — macOS 11+, .dmg для M1/M2/M3/M4 и новее."
-            echo "- **Android (ARM64)** — .apk, пакет one.krass.raildesk."
+            echo "Все хеши одним файлом — в \`SHA256SUMS.txt\`."
             echo
-            echo "### SHA256"
+            echo "### Подпись"
             echo
-            echo '```'
-            cat SHA256SUMS.txt
-            echo '```'
+            echo "**Эта сборка не подписана** (нет code-signing сертификата Windows/macOS и релизного ключа Android):"
             echo
-            echo "Полный список хешей также в файле SHA256SUMS.txt."
+            echo "- **Windows:** SmartScreen может предупредить о неизвестном издателе — «Подробнее» → «Выполнить в любом случае»."
+            echo "- **macOS:** Gatekeeper при первом запуске — правый клик по приложению → «Открыть»."
+            echo "- **Android:** разрешить установку APK из браузера или файлового менеджера."
+            echo "- **Linux:** .deb вне репозитория — \`sudo apt install ./$linux_name\` ключ не требует."
+            echo
+            echo "### Проверки на живых устройствах"
+            echo
+            echo "1. Сверьте SHA256 скачанного файла с таблицей выше (или с \`SHA256SUMS.txt\`)."
+            echo "2. **Windows:** распакуйте .zip, запустите .exe, подключитесь к своему серверу."
+            echo "3. **Linux:** установите .deb, запустите клиент и подключитесь."
+            echo "4. **macOS (Apple Silicon):** откройте .dmg, перенесите приложение в «Программы», первый запуск — через правый клик → «Открыть»."
+            echo "5. **Android:** установите APK, откройте приложение и подключитесь к серверу."
           } > ../release-notes.md
           ls -l
           cat ../release-notes.md
@@ -794,7 +813,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          name: RailDesk ${{ github.ref_name }}
+          name: RailDesk ${{ github.ref_name }} — клиент для Windows, Linux, macOS и Android
           body_path: release-notes.md
           generate_release_notes: false
           files: |

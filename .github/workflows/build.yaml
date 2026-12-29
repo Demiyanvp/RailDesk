@@ -12,13 +12,12 @@ permissions:
   packages: write
 
 on:
+  # Manual only. The upstream release/Docker jobs below target the original
+  # project's Docker Hub / GHCR accounts (ghcr.io/raildesk/*, DOCKER_IMAGE,
+  # DOCKER_HUB_USERNAME/PASSWORD secrets) which this fork does not have, and
+  # the workflow token here is contents:read, so tag pushes would fail.
+  # Client releases are published by client.yaml on version tags.
   workflow_dispatch:
-  push:
-    tags:
-      - 'v[0-9]+.[0-9]+.[0-9]+'
-      - '[0-9]+.[0-9]+.[0-9]+'
-      - 'v[0-9]+.[0-9]+.[0-9]+-[0-9]+'
-      - '[0-9]+.[0-9]+.[0-9]+-[0-9]+'
 
 env:
   CARGO_TERM_COLOR: always
