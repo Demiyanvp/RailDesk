@@ -68,3 +68,13 @@ To require encrypted client connections, set:
 export RAILDESK_ENCRYPTED_ONLY=1
 docker compose up -d
 ```
+
+## Code signing policy
+
+Free code signing provided by SignPath.io, certificate by SignPath Foundation.
+
+Windows binaries are code-signed via SignPath Foundation (SignPath.io).
+
+Committers and reviewers: [Demiyanvp](https://github.com/Demiyanvp)
+Approvers: [Demiyanvp](https://github.com/Demiyanvp)
+Privacy policy: This program will not transfer any information to other networked systems unless specifically requested by the user, such as connecting to a rendezvous/relay/server endpoint configured in the application for a remote session.
