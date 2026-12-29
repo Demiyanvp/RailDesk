@@ -164,7 +164,7 @@ jobs:
           export CARGO_TERM_COLOR=never
           python3 build.py --flutter 2>&1 | tee build.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -A4 -E "error(\[|:)" build.log | head -18 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; grep -inE "exception|failed" build.log | head -3 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
+          if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -A4 -E "error(\[|:)" build.log | head -18 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; grep -nE "\.dart:[0-9]+|Error:|Failed to compile" build.log | head -8 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; grep -inE "exception|failed" build.log | head -2 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
           exit $ec
 
       - name: Upload artifact
@@ -249,6 +249,52 @@ jobs:
             }
             echo "PKG_CONFIG=$($env:PKG_CONFIG -replace '\\', '/')" >> $env:GITHUB_ENV
           }
+          $gitUsrBin = "C:\Program Files\Git\usr\bin"
+          $makeSrc = $null
+          foreach ($cand in @("$gitUsrBin\make.exe", "C:\Strawberry\c\bin\mingw32-make.exe", "C:\Strawberry\c\bin\make.exe", "C:\ProgramData\chocolatey\bin\make.exe", "C:\tools\mingw64\bin\mingw32-make.exe")) {
+            if (Test-Path $cand) { $makeSrc = $cand; break }
+          }
+          if (-not $makeSrc) {
+            $gc = Get-Command make.exe, mingw32-make.exe, gmake.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($gc) { $makeSrc = $gc.Source }
+          }
+          if (-not $makeSrc) {
+            try {
+              [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+              $links = (Invoke-WebRequest -UseBasicParsing "https://repo.msys2.org/msys/x86_64/").Links.href | Where-Object { $_ -match '^make-[0-9].*-x86_64\.pkg\.tar\.zst$' }
+              $pkg = $links | Select-Object -Last 1
+              if ($pkg) {
+                $pkgPath = Join-Path $env:RUNNER_TEMP "make.pkg.tar.zst"
+                Invoke-WebRequest -UseBasicParsing -OutFile $pkgPath "https://repo.msys2.org/msys/x86_64/$pkg"
+                $extractDir = Join-Path $env:RUNNER_TEMP "make-pkg"
+                New-Item -ItemType Directory -Force -Path $extractDir | Out-Null
+                & tar.exe -xf $pkgPath -C $extractDir
+                $maybeMake = Join-Path $extractDir "usr\bin\make.exe"
+                if (Test-Path $maybeMake) { $makeSrc = $maybeMake }
+              }
+            } catch { echo "::warning title=vcpkg-msys::make download fallback failed: $($_.Exception.Message)" }
+          }
+          if ($makeSrc -and (Test-Path "$gitUsrBin\bash.exe")) {
+            $staging = Join-Path $env:RUNNER_TEMP "msysroot"
+            New-Item -ItemType Directory -Force -Path (Join-Path $staging "usr") | Out-Null
+            Copy-Item $gitUsrBin (Join-Path $staging "usr\bin") -Recurse -Force
+            Copy-Item $makeSrc (Join-Path $staging "usr\bin\make.exe") -Force
+            $stagingFwd = $staging -replace '\\', '/'
+            $amFile = "${{ github.workspace }}\vcpkg\scripts\cmake\vcpkg_acquire_msys.cmake"
+            if (Test-Path $amFile) {
+              $am = Get-Content $amFile -Raw
+              if ($am.Contains('vcpkg-msys-shortcircuit')) {
+                echo "::warning title=vcpkg-msys::acquire_msys already short-circuited"
+              } else {
+                $needle = 'function(vcpkg_acquire_msys out_msys_root)'
+                $insert = $needle + "`n" + '# vcpkg-msys-shortcircuit' + "`n" + '    if(EXISTS "' + $stagingFwd + '/usr/bin/bash.exe")' + "`n" + '        set(${out_msys_root} "' + $stagingFwd + '" PARENT_SCOPE)' + "`n" + '        return()' + "`n" + '    endif()'
+                $am2 = $am.Replace($needle, $insert)
+                if ($am2 -ne $am) { Set-Content $amFile $am2 -NoNewline; echo "::warning title=vcpkg-msys::acquire_msys short-circuit to $stagingFwd (make from $makeSrc)" }
+              }
+            }
+          } else {
+            echo "::warning title=vcpkg-msys::no usable make.exe found (makeSrc='$makeSrc')"
+          }
           Remove-Item Env:VCPKG_MANIFEST_DIR -ErrorAction SilentlyContinue
           Set-Location $env:RUNNER_TEMP
           Get-Item "${{ github.workspace }}\vcpkg\vcpkg.exe" -ErrorAction SilentlyContinue | Out-File vcpkg-install.log
@@ -329,7 +375,7 @@ jobs:
           $env:CARGO_TERM_COLOR = "never"
           python build.py --flutter --skip-portable-pack 2>&1 | Tee-Object -FilePath build.log
           $ec=1; if ($LASTEXITCODE -eq 0) { $ec=0 }
-          if ($ec -ne 0) { echo "::error title=build::exit=$ec"; Select-String -Path build.log -Pattern '^error|error\[|panicked at|error:' -Context 0,4 | Select-Object -First 2 | ForEach-Object { $l=$_.Line; if ($l.Length -gt 300) { $l=$l.Substring(0,300) }; echo "::error title=build::$l"; $_.Context.PostContext | ForEach-Object { $c=$_; if ($c.Length -gt 300) { $c=$c.Substring(0,300) }; echo "::error title=build::$c" } }; Get-Content build.log -Tail 3 | ForEach-Object { echo "::error title=build::tail: $_" } }
+          if ($ec -ne 0) { echo "::error title=build::exit=$ec"; Select-String -Path build.log -Pattern '^error|error\[|panicked at|error:|Error:|\.dart:\d+' -Context 0,4 | Select-Object -First 2 | ForEach-Object { $l=$_.Line; if ($l.Length -gt 300) { $l=$l.Substring(0,300) }; echo "::error title=build::$l"; $_.Context.PostContext | ForEach-Object { $c=$_; if ($c.Length -gt 300) { $c=$c.Substring(0,300) }; echo "::error title=build::$c" } }; Get-Content build.log -Tail 3 | ForEach-Object { echo "::error title=build::tail: $_" } }
           exit $ec
 
       - name: Pack Windows build into zip
@@ -452,7 +498,7 @@ jobs:
           export CARGO_TERM_COLOR=never
           python3 build.py --flutter 2>&1 | tee build.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -A4 -E "error(\[|:)" build.log | head -18 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; grep -inE "exception|failed" build.log | head -3 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
+          if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -A4 -E "error(\[|:)" build.log | head -18 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; grep -nE "\.dart:[0-9]+|Error:|Failed to compile" build.log | head -8 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; grep -inE "exception|failed" build.log | head -2 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
           exit $ec
 
       - name: Upload artifact
@@ -506,6 +552,33 @@ jobs:
           echo "VCPKG_ROOT=${{ github.workspace }}/vcpkg" >> "$GITHUB_ENV"
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/25.2.9519653"
           unset VCPKG_MANIFEST_DIR
+          python3 - <<'PYEOF'
+          import pathlib
+          p = pathlib.Path("${{ github.workspace }}/vcpkg/ports/libvpx/portfile.cmake")
+          s = p.read_text()
+          if 'VCPKG_CMAKE_SYSTEM_NAME STREQUAL "Android"' in s:
+              print("::warning title=android-vpx::libvpx portfile already patched")
+          else:
+              lines = s.split("\n")
+              idx = None
+              for i, ln in enumerate(lines):
+                  if 'set(LIBVPX_TARGET "generic-gnu")' in ln:
+                      idx = i
+                      break
+              if idx is None:
+                  raise SystemExit("libvpx generic-gnu line not found")
+              block = [
+                  '    elseif(VCPKG_CMAKE_SYSTEM_NAME STREQUAL "Android")',
+                  '        set(LIBVPX_TARGET "${LIBVPX_TARGET_ARCH}-android-gcc")',
+                  '        set(ENV{CC} "$ENV{ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android21-clang")',
+                  '        set(ENV{CXX} "$ENV{ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android21-clang++")',
+                  '        set(ENV{AR} "$ENV{ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar")',
+                  '        set(ENV{RANLIB} "$ENV{ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ranlib")',
+              ]
+              lines[idx - 1:idx - 1] = block
+              p.write_text("\n".join(lines))
+              print("::warning title=android-vpx::patched libvpx portfile for Android (target+CC)")
+          PYEOF
           cd "${{ runner.temp }}" || cd /tmp
           ls -la "${{ github.workspace }}/vcpkg/vcpkg" > vcpkg-install.log 2>&1 || true
           "${{ github.workspace }}/vcpkg/vcpkg" version >> vcpkg-install.log 2>&1 || true
@@ -628,7 +701,7 @@ jobs:
           export CARGO_TERM_COLOR=never
           flutter build apk --release --target-platform android-arm64 2>&1 | tee build.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -A4 -E "error(\[|:)|FAILURE|What went wrong" build.log | head -18 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
+          if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -A4 -E "error(\[|:)|FAILURE|What went wrong|\.dart:[0-9]+|Error:" build.log | head -18 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
           exit $ec
 
       - name: Collect APK
