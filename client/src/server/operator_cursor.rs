@@ -159,11 +159,11 @@ mod windows_impl {
     use winapi::um::libloaderapi::GetModuleHandleW;
     use winapi::um::wingdi::{
         CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, SelectObject, BITMAPINFO,
-        BITMAPINFOHEADER, AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, DIB_RGB_COLORS,
+        BITMAPINFOHEADER, AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BLENDFUNCTION, DIB_RGB_COLORS,
     };
     use winapi::um::winuser::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, GetDC, ReleaseDC, RegisterClassExW,
-        ShowWindow, UpdateLayeredWindow, BLENDFUNCTION, WNDCLASSEXW, SW_HIDE,
+        ShowWindow, UpdateLayeredWindow, WNDCLASSEXW, SW_HIDE,
         SW_SHOWNOACTIVATE, ULW_ALPHA, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOPMOST,
         WS_EX_TRANSPARENT, WS_POPUP,
     };
@@ -197,12 +197,12 @@ mod windows_impl {
             wc.style = 0;
             wc.lpfnWndProc = Some(wnd_proc as WndProc);
             wc.hInstance = GetModuleHandleW(std::ptr::null());
-            wc.hIcon = std::ptr::null_mut::<HICON>() as HICON;
-            wc.hCursor = std::ptr::null_mut::<HCURSOR>() as HCURSOR;
-            wc.hbrBackground = std::ptr::null_mut::<HBRUSH>() as HBRUSH;
+            wc.hIcon = std::ptr::null_mut();
+            wc.hCursor = std::ptr::null_mut();
+            wc.hbrBackground = std::ptr::null_mut();
             wc.lpszMenuName = std::ptr::null();
             wc.lpszClassName = class_name.as_ptr();
-            wc.hIconSm = std::ptr::null_mut::<HICON>() as HICON;
+            wc.hIconSm = std::ptr::null_mut();
             // ERROR_CLASS_ALREADY_EXISTS (1410) is fine.
             RegisterClassExW(&wc);
 
@@ -217,9 +217,9 @@ mod windows_impl {
                 OVERLAY_SIZE,
                 OVERLAY_SIZE,
                 std::ptr::null_mut(),
-                std::ptr::null_mut::<HMENU>() as HMENU,
+                std::ptr::null_mut(),
                 GetModuleHandleW(std::ptr::null()),
-                std::ptr::null_mut::<c_void>(),
+                std::ptr::null_mut(),
             );
             if hwnd.is_null() {
                 hbb_common::log::warn!(
@@ -280,7 +280,7 @@ mod windows_impl {
                 BlendOp: AC_SRC_OVER as u8,
                 BlendFlags: 0,
                 SourceConstantAlpha: 255,
-                AlphaFormat: AC_SRC_ALPHA as DWORD,
+                AlphaFormat: AC_SRC_ALPHA as u8,
             };
             UpdateLayeredWindow(
                 self.hwnd,
