@@ -1195,6 +1195,12 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
       shareRdp(context, enabled),
       _OptionCheckBox(context, 'Deny LAN discovery', 'enable-lan-discovery',
           reverse: true, enabled: enabled),
+      _OptionCheckBox(context, 'Host takes control on local input',
+          kOptionHostTakeoverOnLocalInput,
+          enabled: enabled),
+      _OptionCheckBox(context, 'Show operator cursor on host',
+          kOptionShowOperatorCursorAtHost,
+          enabled: enabled),
       ...directIp(context),
       whitelist(),
       ...autoDisconnect(context),
@@ -1608,6 +1614,36 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
                 ),
               if (!hideProxy && !hideWebSocket)
                 Divider(height: 1, indent: 16, endIndent: 16),
+              if (hideProxy && !hideWebSocket)
+                Divider(height: 1, indent: 16, endIndent: 16),
+              listTile(
+                icon: Icons.router_outlined,
+                title: 'LAN mode',
+                onTap: locked
+                    ? null
+                    : () async {
+                        final current =
+                            bind.mainGetOptionSync(key: kOptionLanMode);
+                        final next = current == 'lan'
+                            ? 'server'
+                            : current == 'server'
+                                ? ''
+                                : 'lan';
+                        await bind.mainSetOption(
+                            key: kOptionLanMode, value: next);
+                        setState(() {});
+                      },
+                trailing: Text(
+                  translate(bind.mainGetOptionSync(key: kOptionLanMode) ==
+                          'lan'
+                      ? 'LAN only'
+                      : bind.mainGetOptionSync(key: kOptionLanMode) ==
+                              'server'
+                          ? 'Via server'
+                          : 'Auto'),
+                  style: TextStyle(fontSize: _kContentFontSize),
+                ),
+              ),
               if (!hideWebSocket)
                 listTile(
                   icon: Icons.web_asset_outlined,

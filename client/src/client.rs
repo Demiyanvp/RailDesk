@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
     ffi::c_void,
-    net::SocketAddr,
+    net::{IpAddr, SocketAddr},
     ops::Deref,
     str::FromStr,
     sync::{
@@ -180,6 +180,43 @@ pub fn get_key_state(key: enigo::Key) -> bool {
     ENIGO.lock().unwrap().get_key_state(key)
 }
 
+/// Extract the IP address from an `{ip}`, `{ip}:{port}`, `{ipv6}` or
+/// `[{ipv6}]:{port}` peer string.
+fn parse_peer_ip(peer: &str) -> Option<IpAddr> {
+    if let Ok(ip) = peer.parse() {
+        return Some(ip);
+    }
+    if let Some(rest) = peer.strip_prefix('[') {
+        if let Some((host, _)) = rest.split_once(']') {
+            return host.parse().ok();
+        }
+    }
+    if peer.matches(':').count() == 1 {
+        if let Some((host, port)) = peer.rsplit_once(':') {
+            if port.parse::<u16>().is_ok() {
+                return host.parse().ok();
+            }
+        }
+    }
+    None
+}
+
+/// Look up a discovered LAN peer by ID and return its (private/local)
+/// IP address, if any.
+fn lan_peer_ip(peer: &str) -> Option<IpAddr> {
+    let mut ips: Vec<IpAddr> = config::LanPeers::load()
+        .peers
+        .iter()
+        .filter(|p| p.id == peer)
+        .flat_map(|p| p.ip_mac.keys())
+        .filter_map(|s| s.parse().ok())
+        .filter(|ip| hbb_common::is_private_or_local_ip(*ip))
+        .collect();
+    ips.sort();
+    ips.dedup();
+    ips.into_iter().next()
+}
+
 impl Client {
     const CLIENT_CLIPBOARD_NAME: &'static str = "client-clipboard";
 
@@ -223,6 +260,42 @@ impl Client {
     )> {
         if config::is_incoming_only() {
             bail!("Incoming only mode");
+        }
+        let lan_only = config::is_lan_only();
+        let server_only = config::is_server_only();
+        if lan_only {
+            // LAN-only mode: bypass rendezvous/relay entirely. The peer
+            // must be a private/local IP address or a previously
+            // discovered LAN device (by ID).
+            let ip = if hbb_common::is_ip_str(peer) {
+                parse_peer_ip(peer)
+            } else {
+                lan_peer_ip(peer)
+            };
+            let Some(ip) = ip else {
+                bail!("LAN mode: peer is not a local IP address or a discovered LAN device");
+            };
+            if !hbb_common::is_private_or_local_ip(ip) {
+                bail!("LAN mode: {ip} is not a private/local network address");
+            }
+            let target = if hbb_common::is_ip_str(peer) {
+                peer.to_owned()
+            } else {
+                ip.to_string()
+            };
+            return Ok((
+                (
+                    connect_tcp_local(check_port(target, RELAY_PORT + 1), None, CONNECT_TIMEOUT)
+                        .await?,
+                    true,
+                    None,
+                    None,
+                ),
+                (0, "".to_owned()),
+            ));
+        }
+        if server_only && (hbb_common::is_ip_str(peer) || hbb_common::is_domain_port_str(peer)) {
+            bail!("Server mode: direct IP/domain connections are disabled");
         }
         // to-do: remember the port for each peer, so that we can retry easier
         if hbb_common::is_ip_str(peer) {
@@ -326,7 +399,7 @@ impl Client {
         let my_nat_type = crate::get_nat_type(100).await;
         let mut is_local = false;
         let mut feedback = 0;
-        let force_relay = interface.is_force_relay() || use_ws() || Config::is_proxy();
+        let force_relay = interface.is_force_relay() || use_ws() || Config::is_proxy() || server_only;
         use hbb_common::protobuf::Enum;
         let nat_type = if force_relay {
             NatType::SYMMETRIC

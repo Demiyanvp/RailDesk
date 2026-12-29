@@ -335,6 +335,11 @@ impl Connection {
         server: super::ServerPtrWeak,
     ) {
         let _raii_id = raii::ConnectionID::new(id);
+        let addr = hbb_common::try_into_v4(addr);
+        if hbb_common::config::is_lan_only() && !hbb_common::is_private_or_local_ip(addr.ip()) {
+            log::warn!("#{} rejected {} in LAN-only mode", id, addr);
+            return;
+        }
         let hash = Hash {
             salt: Config::get_salt(),
             challenge: Config::get_auto_password(6),
@@ -1777,6 +1782,8 @@ impl Connection {
         self.apply_keyboard_effective_state().await;
         self.notify_permission_state("host_reclaimed", reclaimed).await;
         if reclaimed {
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            super::input_service::release_all_peer_input();
             self.hide_operator_cursor_ghost();
         }
     }
@@ -2421,6 +2428,13 @@ impl Connection {
                         self.hide_operator_cursor_ghost();
                         self.input_mouse(me, self.inner.id());
                     } else if self.ghost_enabled() && is_mouse_move_mask(me.mask) {
+                        #[cfg(target_os = "macos")]
+                        {
+                            let mut evt = me.clone();
+                            self.retina.on_mouse_event(&mut evt, self.display_idx);
+                            self.show_operator_cursor_ghost(evt.x, evt.y);
+                        }
+                        #[cfg(not(target_os = "macos"))]
                         self.show_operator_cursor_ghost(me.x, me.y);
                     }
                     self.update_auto_disconnect_timer();

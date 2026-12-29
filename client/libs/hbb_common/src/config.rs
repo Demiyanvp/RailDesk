@@ -2427,6 +2427,18 @@ pub fn option2bool(option: &str, value: &str) -> bool {
     }
 }
 
+pub fn lan_mode() -> String {
+    Config::get_option(keys::OPTION_LAN_MODE)
+}
+
+pub fn is_lan_only() -> bool {
+    matches!(lan_mode().as_str(), "lan" | "lan-only")
+}
+
+pub fn is_server_only() -> bool {
+    matches!(lan_mode().as_str(), "server" | "server-only" | "relay")
+}
+
 pub fn use_ws() -> bool {
     let option = keys::OPTION_ALLOW_WEBSOCKET;
     option2bool(option, &Config::get_option(option))
@@ -2494,6 +2506,7 @@ pub mod keys {
     pub const OPTION_ALLOW_REMOTE_CONFIG_MODIFICATION: &str = "allow-remote-config-modification";
     pub const OPTION_ALLOW_NUMERNIC_ONE_TIME_PASSWORD: &str = "allow-numeric-one-time-password";
     pub const OPTION_ENABLE_LAN_DISCOVERY: &str = "enable-lan-discovery";
+    pub const OPTION_LAN_MODE: &str = "lan-mode";
     pub const OPTION_DIRECT_SERVER: &str = "direct-server";
     pub const OPTION_DIRECT_ACCESS_PORT: &str = "direct-access-port";
     pub const OPTION_WHITELIST: &str = "whitelist";

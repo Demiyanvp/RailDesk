@@ -338,6 +338,26 @@ pub fn is_ipv6_str(id: &str) -> bool {
     }
 }
 
+/// Whether an address belongs to a local/private network: RFC1918,
+/// loopback, link-local, CGNAT (100.64.0.0/10, e.g. Tailscale) or IPv6
+/// unique-local / link-local.
+pub fn is_private_or_local_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            let o = v4.octets();
+            v4.is_private()
+                || v4.is_loopback()
+                || v4.is_link_local()
+                || (o[0] == 100 && (64..=127).contains(&o[1]))
+        }
+        IpAddr::V6(v6) => {
+            v6.is_loopback()
+                || v6.is_unicast_link_local()
+                || (v6.segments()[0] & 0xfe00) == 0xfc00
+        }
+    }
+}
+
 #[inline]
 pub fn is_ip_str(id: &str) -> bool {
     is_ipv4_str(id) || is_ipv6_str(id)

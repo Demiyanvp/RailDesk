@@ -767,6 +767,25 @@ pub fn fix_key_down_timeout_loop() {
     }
 }
 
+/// Release every key and mouse button that may currently be held down
+/// by synthetic peer input. Called when the host reclaims control so a
+/// peer drag or held modifiers cannot stick after its remaining
+/// events are ignored (button-up/key-up would never be processed).
+pub fn release_all_peer_input() {
+    fix_key_down_timeout(true);
+    release_device_modifiers();
+    let mut en = ENIGO.lock().unwrap();
+    for button in [
+        MouseButton::Left,
+        MouseButton::Right,
+        MouseButton::Middle,
+        MouseButton::Back,
+        MouseButton::Forward,
+    ] {
+        en.mouse_up(button);
+    }
+}
+
 pub fn fix_key_down_timeout_at_exit() {
     if EXITING.load(Ordering::SeqCst) {
         return;
