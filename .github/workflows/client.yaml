@@ -61,10 +61,10 @@ jobs:
           pkgs="bash ca-certificates clang cmake curl gcc g++ git libasound2-dev libclang-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgtk-3-dev libpam0g-dev libpulse-dev libxcb-randr0-dev libxcb-shape0-dev libxcb-shm0-dev libxcb-xfixes0-dev libxdo-dev libxfixes-dev make nasm ninja-build pkg-config python3 python3-pip tar unzip wget xz-utils yasm zip dpkg-dev"
           failed=""
           for pkg in $pkgs; do
-            sudo apt-get install -y --no-install-recommends "$pkg" || failed="$failed $pkg"
+            if ! sudo apt-get install -y --no-install-recommends "$pkg" > "/tmp/apt-$pkg.log" 2>&1; then failed="$failed $pkg"; fi
           done
           if [ -n "$failed" ]; then
-            for pkg in $failed; do echo "::error title=apt package unavailable::$pkg"; done
+            for pkg in $failed; do echo "::error title=apt package unavailable::$pkg"; tail -4 "/tmp/apt-$pkg.log" 2>/dev/null | while IFS= read -r l; do echo "::error title=apt::$pkg: $l"; done || true; done
             exit 1
           fi
 
@@ -73,7 +73,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/vcpkg
-          key: vcpkg-2023.10.19-${{ runner.os }}-${{ runner.arch }}-v1
+          key: vcpkg-2023.10.19-${{ runner.os }}-${{ runner.arch }}-v2
 
       - name: Bootstrap vcpkg
         if: steps.vcpkg-cache.outputs.cache-hit != 'true'
@@ -188,7 +188,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/vcpkg
-          key: vcpkg-2023.10.19-${{ runner.os }}-${{ runner.arch }}-v1
+          key: vcpkg-2023.10.19-${{ runner.os }}-${{ runner.arch }}-v2
 
       - name: Bootstrap vcpkg
         if: steps.vcpkg-cache.outputs.cache-hit != 'true'
@@ -221,15 +221,14 @@ jobs:
           }
           if ($candidates.Count -gt 0) {
             $foundCfg = $candidates[0]
-            if ((Split-Path $foundCfg -Parent) -like "*chocolatey*") {
-              $env:Path = "$(Split-Path $foundCfg -Parent);$env:Path"
-            } elseif ((Split-Path $foundCfg -Leaf) -eq "pkg-config.exe") {
-              $env:Path = "$(Split-Path $foundCfg -Parent);$env:Path"
+            if ((Split-Path $foundCfg -Leaf) -eq "pkg-config.exe") {
+              $env:PKG_CONFIG = $foundCfg
             } else {
-              Copy-Item $foundCfg (Join-Path $pkgBin "pkg-config.exe") -Force
-              $env:Path = "$pkgBin;$env:Path"
+              $copied = Join-Path $pkgBin "pkg-config.exe"
+              Copy-Item $foundCfg $copied -Force
+              $env:PKG_CONFIG = $copied
             }
-            echo "::warning title=vcpkg-pkgcfg::using $foundCfg"
+            echo "::warning title=vcpkg-pkgcfg::PKG_CONFIG=$env:PKG_CONFIG (from $foundCfg)"
           } else {
             echo "::warning title=vcpkg-pkgcfg::no pkg-config.exe/pkgconf.exe found via PATH, MSYS2 dirs or chocolatey"
           }
@@ -343,7 +342,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/vcpkg
-          key: vcpkg-2023.10.19-${{ runner.os }}-${{ runner.arch }}-v1
+          key: vcpkg-2023.10.19-${{ runner.os }}-${{ runner.arch }}-v2
 
       - name: Bootstrap vcpkg
         if: steps.vcpkg-cache.outputs.cache-hit != 'true'
@@ -470,7 +469,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/vcpkg
-          key: vcpkg-2023.10.19-${{ runner.os }}-${{ runner.arch }}-v1
+          key: vcpkg-2023.10.19-${{ runner.os }}-${{ runner.arch }}-v2
 
       - name: Bootstrap vcpkg
         if: steps.vcpkg-cache.outputs.cache-hit != 'true'
@@ -564,6 +563,7 @@ jobs:
         working-directory: client
         run: |
           set +e
+          export BINDGEN_EXTRA_CLANG_ARGS="--sysroot=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot --target=aarch64-linux-android21"
           cargo ndk -t arm64-v8a -o flutter/android/app/src/main/jniLibs build --lib --release --features flutter 2>&1 | tee build-rust.log
           ec=${PIPESTATUS[0]}
           if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -E "^error|error\[|panicked at|error:" build-rust.log | head -8 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build-rust.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
