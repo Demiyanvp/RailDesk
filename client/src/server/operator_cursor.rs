@@ -152,20 +152,20 @@ mod windows_impl {
     use std::mem;
     use std::os::raw::c_void;
     use std::time::{Duration, Instant};
-    use winapi::shared::minwindef::{BOOL, DWORD, LPARAM, LRESULT, UINT, WPARAM};
+    use winapi::shared::minwindef::{BOOL, DWORD, HINSTANCE, LPARAM, LRESULT, UINT, WPARAM};
     use winapi::shared::windef::{
-        COLORREF, HBITMAP, HBRUSH, HCURSOR, HDC, HGDIOBJ, HICON, HINSTANCE, HMENU, HWND, POINT,
-        SIZE,
+        COLORREF, HBITMAP, HBRUSH, HCURSOR, HDC, HGDIOBJ, HICON, HMENU, HWND, POINT, SIZE,
     };
+    use winapi::um::libloaderapi::GetModuleHandleW;
     use winapi::um::wingdi::{
         CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, SelectObject, BITMAPINFO,
-        BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
+        BITMAPINFOHEADER, AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, DIB_RGB_COLORS,
     };
     use winapi::um::winuser::{
-        CreateWindowExW, DefWindowProcW, DestroyWindow, GetDC, GetModuleHandleW, ReleaseDC,
-        RegisterClassExW, ShowWindow, UpdateLayeredWindow, BLENDFUNCTION, WNDCLASSEXW,
-        AC_SRC_ALPHA, AC_SRC_OVER, SW_HIDE, SW_SHOWNOACTIVATE, ULW_ALPHA, WS_EX_LAYERED,
-        WS_EX_NOACTIVATE, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+        CreateWindowExW, DefWindowProcW, DestroyWindow, GetDC, ReleaseDC, RegisterClassExW,
+        ShowWindow, UpdateLayeredWindow, BLENDFUNCTION, WNDCLASSEXW, SW_HIDE,
+        SW_SHOWNOACTIVATE, ULW_ALPHA, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOPMOST,
+        WS_EX_TRANSPARENT, WS_POPUP,
     };
 
     type WndProc = unsafe extern "system" fn(HWND, UINT, WPARAM, LPARAM) -> LRESULT;
