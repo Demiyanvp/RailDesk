@@ -159,9 +159,10 @@ jobs:
         working-directory: client
         run: |
           set +e
+          export CARGO_TERM_COLOR=never
           python3 build.py --flutter 2>&1 | tee build.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -A4 -E "^error(\[|:)" build.log | head -18 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; grep -inE "exception|failed" build.log | head -3 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
+          if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -A4 -E "error(\[|:)" build.log | head -18 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; grep -inE "exception|failed" build.log | head -3 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
           exit $ec
 
       - name: Upload artifact
@@ -321,6 +322,7 @@ jobs:
       - name: Build Windows app
         working-directory: client
         run: |
+          $env:CARGO_TERM_COLOR = "never"
           python build.py --flutter --skip-portable-pack 2>&1 | Tee-Object -FilePath build.log
           $ec=1; if ($LASTEXITCODE -eq 0) { $ec=0 }
           if ($ec -ne 0) { echo "::error title=build::exit=$ec"; Select-String -Path build.log -Pattern '^error|error\[|panicked at|error:' -Context 0,4 | Select-Object -First 2 | ForEach-Object { $l=$_.Line; if ($l.Length -gt 300) { $l=$l.Substring(0,300) }; echo "::error title=build::$l"; $_.Context.PostContext | ForEach-Object { $c=$_; if ($c.Length -gt 300) { $c=$c.Substring(0,300) }; echo "::error title=build::$c" } }; Get-Content build.log -Tail 3 | ForEach-Object { echo "::error title=build::tail: $_" } }
@@ -443,9 +445,10 @@ jobs:
         working-directory: client
         run: |
           set +e
+          export CARGO_TERM_COLOR=never
           python3 build.py --flutter 2>&1 | tee build.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -A4 -E "^error(\[|:)" build.log | head -18 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; grep -inE "exception|failed" build.log | head -3 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
+          if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -A4 -E "error(\[|:)" build.log | head -18 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; grep -inE "exception|failed" build.log | head -3 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
           exit $ec
 
       - name: Upload artifact
@@ -580,6 +583,7 @@ jobs:
         working-directory: client
         run: |
           set +e
+          export CARGO_TERM_COLOR=never
           export BINDGEN_EXTRA_CLANG_ARGS="--sysroot=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot --target=aarch64-linux-android21"
           export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android21-clang"
@@ -590,7 +594,7 @@ jobs:
           ls "$SYSROOT/usr/lib/aarch64-linux-android/" 2>/dev/null | grep -i compat | while IFS= read -r l; do echo "::warning title=android-ndk::sysroot-lib: $l"; done || true
           cargo ndk -t arm64-v8a -o flutter/android/app/src/main/jniLibs build --lib --release --features flutter 2>&1 | tee build-rust.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -A4 -E "^error(\[|:)" build-rust.log | head -18 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build-rust.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
+          if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -A4 -E "error(\[|:)" build-rust.log | head -18 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build-rust.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
           exit $ec
 
       - name: Setup Android signing (optional)
@@ -613,9 +617,10 @@ jobs:
         working-directory: client/flutter
         run: |
           set +e
+          export CARGO_TERM_COLOR=never
           flutter build apk --release --target-platform android-arm64 2>&1 | tee build.log
           ec=${PIPESTATUS[0]}
-          if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -A4 -E "^error(\[|:)|FAILURE|What went wrong" build.log | head -18 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
+          if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -A4 -E "error(\[|:)|FAILURE|What went wrong" build.log | head -18 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
           exit $ec
 
       - name: Collect APK
