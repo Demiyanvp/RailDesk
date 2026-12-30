@@ -54,7 +54,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   Timer? _updateTimer;
   Timer? _lanTimer;
   List<dynamic> _lanPeers = [];
-  String _lastLanJson = '';
+  String _lanKey = '';
+  bool _lanLoaded = false;
+  int _emptyLanPolls = 0;
   bool isCardClosed = false;
 
   final RxBool _editHover = false.obs;
@@ -62,28 +64,42 @@ class _DesktopHomePageState extends State<DesktopHomePage>
 
   final GlobalKey _childKey = GlobalKey();
 
+  String _lanPeersKey(List<dynamic> peers) {
+    final items = peers
+        .map((p) =>
+            '${p['id'] ?? ''}|${p['hostname'] ?? ''}|${p['username'] ?? ''}|${p['platform'] ?? ''}')
+        .toList()
+      ..sort();
+    return items.join(';');
+  }
+
   Future<void> _loadLanPeers() async {
     try {
       final json = await bind.mainGetLanPeers();
-      if (json == _lastLanJson) {
+      final decoded = jsonDecode(json);
+      if (!mounted || decoded is! List) {
         return;
       }
-      _lastLanJson = json;
-      final decoded = jsonDecode(json);
-      if (mounted && decoded is List) {
-        setState(() => _lanPeers = decoded);
+      final key = _lanPeersKey(decoded);
+      if (key == _lanKey) {
+        return;
       }
+      if (decoded.isEmpty && _lanPeers.isNotEmpty && _emptyLanPolls == 0) {
+        // Tolerate one transient empty result so the section does not
+        // flicker to "No devices found" while discovery is running.
+        _emptyLanPolls++;
+        return;
+      }
+      _lanKey = key;
+      _emptyLanPolls = decoded.isEmpty ? _emptyLanPolls + 1 : 0;
+      setState(() {
+        _lanPeers = decoded;
+        _lanLoaded = true;
+      });
     } catch (_) {}
   }
 
   Widget buildDiscoveredPeers(BuildContext context) {
-    if (_lanTimer == null) {
-      bind.mainDiscover();
-      _lanTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-        _loadLanPeers();
-      });
-      Future.microtask(_loadLanPeers);
-    }
     final peers = _lanPeers;
     return Container(
       margin: const EdgeInsets.only(top: 12),
@@ -95,21 +111,31 @@ class _DesktopHomePageState extends State<DesktopHomePage>
               const Icon(Icons.wifi_find_rounded, size: 16),
               const SizedBox(width: 6),
               Text(translate('Nearby (LAN)'),
-                  style: const TextStyle(fontWeight: FontWeight.bold)),
+                  style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: Theme.of(context).colorScheme.onSurface)),
               const Spacer(),
               IconButton(
                 icon: const Icon(Icons.refresh, size: 18),
                 tooltip: translate('Refresh'),
                 onPressed: () {
                   bind.mainDiscover();
-                  _lastLanJson = '';
+                  _lanKey = '';
+                  _emptyLanPolls = 0;
                   _loadLanPeers();
                 },
               ),
             ],
           ),
           if (peers.isEmpty)
-            Text(translate('No devices found in LAN'))
+            _lanLoaded
+                ? Text(translate('No devices found in LAN'),
+                    style: TextStyle(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onSurface
+                            .withOpacity(0.7)))
+                : const SizedBox.shrink()
           else
             for (final p in peers)
               Builder(builder: (context) {
@@ -123,14 +149,24 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   id,
                   if (platform.isNotEmpty) platform
                 ].join(' · ');
+                final onSurface = Theme.of(context).colorScheme.onSurface;
                 return ListTile(
                   dense: true,
-                  leading:
-                      const Icon(Icons.desktop_windows_outlined, size: 20),
+                  leading: Icon(
+                      platform.toLowerCase() == 'android'
+                          ? Icons.android
+                          : Icons.desktop_windows_outlined,
+                      size: 20,
+                      color: onSurface),
                   title: Text(title,
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: onSurface)),
                   subtitle: Text(subtitle,
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          color: onSurface.withOpacity(0.7), fontSize: 12)),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -154,7 +190,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                         tooltip: translate('Remove'),
                         onPressed: () {
                           bind.mainRemoveDiscovered(id: id);
-                          _lastLanJson = '';
+                          setState(() => _lanPeers
+                              .removeWhere((e) => '${e['id'] ?? ''}' == id));
+                          _lanKey = '';
                           _loadLanPeers();
                         },
                       ),
@@ -576,13 +614,6 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           await railDeskWinManager.closeAllSubWindows();
           bind.mainGotoInstall();
         });
-      } else if (bind.mainIsInstalledLowerVersion()) {
-        return buildInstallCard(
-            "Status", "Your installation is lower version.", "Click to upgrade",
-            () async {
-          await railDeskWinManager.closeAllSubWindows();
-          bind.mainUpdateMe();
-        });
       }
     } else if (isMacOS) {
       final isOutgoingOnly = bind.isOutgoingOnly();
@@ -802,6 +833,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   @override
   void initState() {
     super.initState();
+    bind.mainDiscover();
+    _lanTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      _loadLanPeers();
+    });
+    Future.microtask(_loadLanPeers);
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
       await gFFI.serverModel.fetchID();
       final error = await bind.mainGetError();

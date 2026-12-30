@@ -4,7 +4,7 @@ version = 3
 
 [[package]]
 name = "RailDesk"
-version = "1.4.1"
+version = "1.4.8"
 dependencies = [
  "android-wakelock",
  "android_logger",
@@ -5716,7 +5716,7 @@ checksum = "dc33ff2d4973d518d823d61aa239014831e521c75da58e3df4840d3f47749d09"
 
 [[package]]
 name = "raildesk-portable-packer"
-version = "1.4.1"
+version = "1.4.8"
 dependencies = [
  "brotli",
  "dirs 5.0.1",

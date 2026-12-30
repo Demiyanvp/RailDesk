@@ -1023,7 +1023,25 @@ pub fn main_get_peer_sync(id: String) -> SyncReturn<String> {
 }
 
 pub fn main_get_lan_peers() -> String {
-    serde_json::to_string(&get_lan_peers()).unwrap_or_default()
+    // Deterministic serialization: stable array order (by id) and fixed
+    // object key order, so the Dart side can cheaply detect unchanged
+    // peer lists and skip rebuilds. (Serializing HashMap directly yields
+    // a random key order on every call, which previously caused a full
+    // home-page rebuild on every 5s poll.)
+    let mut peers = get_lan_peers();
+    peers.sort_by(|a, b| a["id"].cmp(&b["id"]));
+    let value: Vec<serde_json::Value> = peers
+        .iter()
+        .map(|p| {
+            serde_json::json!({
+                "hostname": p["hostname"],
+                "id": p["id"],
+                "platform": p["platform"],
+                "username": p["username"],
+            })
+        })
+        .collect();
+    serde_json::to_string(&value).unwrap_or_default()
 }
 
 pub fn main_get_connect_status() -> String {

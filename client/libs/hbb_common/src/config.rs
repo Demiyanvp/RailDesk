@@ -100,11 +100,25 @@ const CHARS: &[char] = &[
     'm', 'n', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z',
 ];
 
-pub const RENDEZVOUS_SERVERS: &[&str] = &[];
-pub const RS_PUB_KEY: &str = match option_env!("RS_PUB_KEY") {
+pub const RENDEZVOUS_SERVERS: &[&str] = &["rs1.connect.raildesk.ru"];
+pub const RS_PUB_KEY_ENV: &str = match option_env!("RS_PUB_KEY") {
     Some(value) => value,
     None => "",
 };
+
+pub const RS_PUB_KEY: &str = if RS_PUB_KEY_ENV.len() == 0 {
+    "GVEjc+0oTkUjcGBbyfdEegGAxyQtrct9g93Y9O7lbkU="
+} else {
+    RS_PUB_KEY_ENV
+};
+
+/// Rendezvous hosts that no longer resolve in public DNS (NXDOMAIN).
+/// Configs migrated from older installs may still reference them; treat
+/// them as unset so the current defaults take over instead of failing
+/// every lookup with "No address associated with hostname".
+fn is_dead_rendezvous_server(server: &str) -> bool {
+    server.contains("ru-central-1.raildesk.io")
+}
 
 pub fn get_default_rendezvous_servers() -> Vec<String> {
     let mut servers = Vec::new();
@@ -121,6 +135,14 @@ pub fn get_default_rendezvous_servers() -> Vec<String> {
                 .map(str::trim)
                 .filter(|server| !server.is_empty())
                 .map(str::to_owned),
+        );
+    }
+    if servers.is_empty() {
+        servers.extend(
+            RENDEZVOUS_SERVERS
+                .iter()
+                .filter(|s| !is_dead_rendezvous_server(s))
+                .map(|s| s.to_string()),
         );
     }
     servers
@@ -770,6 +792,9 @@ impl Config {
         let mut rendezvous_server = EXE_RENDEZVOUS_SERVER.read().unwrap().clone();
         if rendezvous_server.is_empty() {
             rendezvous_server = Self::get_option("custom-rendezvous-server");
+            if is_dead_rendezvous_server(&rendezvous_server) {
+                rendezvous_server.clear();
+            }
         }
         if rendezvous_server.is_empty() {
             rendezvous_server = PROD_RENDEZVOUS_SERVER.read().unwrap().clone();
@@ -782,6 +807,9 @@ impl Config {
         }
         if rendezvous_server.is_empty() {
             rendezvous_server = CONFIG2.read().unwrap().rendezvous_server.clone();
+            if is_dead_rendezvous_server(&rendezvous_server) {
+                rendezvous_server.clear();
+            }
         }
         if rendezvous_server.is_empty() {
             rendezvous_server = Self::get_rendezvous_servers()
@@ -801,7 +829,7 @@ impl Config {
             return vec![s];
         }
         let s = Self::get_option("custom-rendezvous-server");
-        if !s.is_empty() {
+        if !s.is_empty() && !is_dead_rendezvous_server(&s) {
             return vec![s];
         }
         let s = PROD_RENDEZVOUS_SERVER.read().unwrap().clone();

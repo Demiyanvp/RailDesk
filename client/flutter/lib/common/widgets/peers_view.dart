@@ -486,6 +486,11 @@ class FavoritePeersView extends BasePeersView {
 }
 
 class DiscoveredPeersView extends BasePeersView {
+  // build() can run very often (e.g. on every load_lan_peers event during
+  // discovery); restarting discovery from build() loops multicast queries.
+  // Throttle re-discovery to at most once every 30 seconds.
+  static DateTime? _lastDiscover;
+
   DiscoveredPeersView(
       {Key? key, EdgeInsets? menuPadding, ScrollController? scrollController})
       : super(
@@ -501,7 +506,12 @@ class DiscoveredPeersView extends BasePeersView {
   Widget build(BuildContext context) {
     final widget = super.build(context);
     bind.mainLoadLanPeers();
-    bind.mainDiscover();
+    final now = DateTime.now();
+    if (_lastDiscover == null ||
+        now.difference(_lastDiscover!).inSeconds >= 30) {
+      _lastDiscover = now;
+      bind.mainDiscover();
+    }
     return widget;
   }
 }

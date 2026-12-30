@@ -294,10 +294,10 @@ class _ConnectionPageState extends State<ConnectionPage>
         _allPeersLoader.getAllPeers();
       }
 
-      final textLength = _idEditingController.value.text.length;
-      // Select all to facilitate removing text, just following the behavior of address input of chrome.
-      _idEditingController.selection =
-          TextSelection(baseOffset: 0, extentOffset: textLength);
+      // NOTE (fork change): intentionally do not select all text on focus.
+      // Upstream select-all-on-focus, combined with
+      // updateTextAndPreserveSelection() re-applying the selection on every
+      // rebuild, re-selected the whole ID every few seconds while typing.
     }
   }
 
