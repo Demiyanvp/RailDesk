@@ -2710,8 +2710,18 @@ class CursorModel with ChangeNotifier {
       gotMouseControl = false;
       _lastPeerMouse = DateTime.now();
     }
-    _x = double.parse(evt['x']);
-    _y = double.parse(evt['y']);
+    // Ghost mode (view-only / host reclaim with "show my cursor on
+    // host" on): movements go out without keyboard permission, so keep
+    // the local point where the user points instead of snapping it to
+    // the host cursor position. The ghost cursor stays separate from
+    // the host cursor and merges back once permission is restored.
+    final input = parent.target?.inputModel;
+    final ghostMode =
+        input != null && !input.keyboardPerm && input.showCursorAtHost;
+    if (!ghostMode) {
+      _x = double.parse(evt['x']);
+      _y = double.parse(evt['y']);
+    }
     try {
       RemoteCursorMovedState.find(id).value = true;
     } catch (e) {

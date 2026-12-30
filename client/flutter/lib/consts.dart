@@ -90,6 +90,7 @@ const String kOptionEnableLanDiscovery = "enable-lan-discovery";
 const String kOptionLanMode = "lan-mode";
 const String kOptionHostTakeoverOnLocalInput = "host-takeover-on-local-input";
 const String kOptionShowOperatorCursorAtHost = "show-operator-cursor-at-host";
+const String kOptionHostReclaimCooldown = "host-reclaim-cooldown";
 const String kOptionPassThroughKeys = "pass-through-keys";
 const String kOptionWhitelist = "whitelist";
 const String kOptionEnableAbr = "enable-abr";

@@ -1201,6 +1201,7 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
       _OptionCheckBox(context, 'Show operator cursor on host',
           kOptionShowOperatorCursorAtHost,
           enabled: enabled),
+      hostReclaimCooldownTile(context, enabled),
       passThroughKeysTile(context, enabled),
       ...directIp(context),
       whitelist(),
@@ -1224,6 +1225,62 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
       enabled: enabled,
       onTap: enabled ? () => _showPassThroughDialog(context) : null,
     );
+  }
+
+  Widget hostReclaimCooldownTile(BuildContext context, bool enabled) {
+    final current =
+        bind.mainGetOptionSync(key: kOptionHostReclaimCooldown).trim();
+    return ListTile(
+      title: Text(translate('Host reclaim cooldown (sec)')),
+      subtitle: Text(current.isEmpty ? '1' : current),
+      trailing: const Icon(Icons.keyboard_arrow_right),
+      enabled: enabled,
+      onTap:
+          enabled ? () => _showHostReclaimCooldownDialog(context) : null,
+    );
+  }
+
+  Future<void> _showHostReclaimCooldownDialog(BuildContext context) async {
+    final current =
+        bind.mainGetOptionSync(key: kOptionHostReclaimCooldown).trim();
+    final controller = TextEditingController(text: current);
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          title: Text(translate('Host reclaim cooldown (sec)')),
+          content: SizedBox(
+            width: 300,
+            child: TextField(
+              controller: controller,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: translate('Host reclaim cooldown (sec)'),
+                hintText: '1',
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(translate('Cancel')),
+            ),
+            TextButton(
+              onPressed: () async {
+                final navigator = Navigator.of(ctx);
+                final v = controller.text.replaceAll(RegExp(r'[^0-9]'), '');
+                await bind.mainSetOption(
+                    key: kOptionHostReclaimCooldown, value: v);
+                navigator.pop();
+                setState(() {});
+              },
+              child: Text(translate('OK')),
+            ),
+          ],
+        );
+      },
+    );
+    controller.dispose();
   }
 
   Future<void> _showPassThroughDialog(BuildContext context) async {

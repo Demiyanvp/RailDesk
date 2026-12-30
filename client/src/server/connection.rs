@@ -219,6 +219,7 @@ pub struct Connection {
     lock_after_session_end: bool,
     show_remote_cursor: bool,
     host_reclaimed: bool,
+    last_local_input_at: Option<Instant>,
     show_operator_cursor: bool,
     peer_show_cursor_at_host: bool,
     block_input_active: bool,
@@ -406,6 +407,7 @@ impl Connection {
             lock_after_session_end: false,
             show_remote_cursor: false,
             host_reclaimed: false,
+            last_local_input_at: None,
             show_operator_cursor: config::option2bool(
                 keys::OPTION_SHOW_OPERATOR_CURSOR_AT_HOST,
                 &Config::get_option(keys::OPTION_SHOW_OPERATOR_CURSOR_AT_HOST),
@@ -876,6 +878,21 @@ impl Connection {
                 _ = second_timer.tick() => {
                     #[cfg(windows)]
                     conn.portable_check();
+                    if conn.host_reclaimed {
+                        let cooldown = conn.host_reclaim_cooldown_secs();
+                        if cooldown > 0 {
+                            if let Some(t) = conn.last_local_input_at {
+                                if t.elapsed() >= Duration::from_secs(cooldown) {
+                                    log::info!(
+                                        "#{} host reclaim auto-released after {}s cooldown",
+                                        conn.inner.id(),
+                                        cooldown
+                                    );
+                                    conn.set_host_reclaimed(false).await;
+                                }
+                            }
+                        }
+                    }
                     if let Some((instant, minute)) = conn.auto_disconnect_timer.as_ref() {
                         if instant.elapsed().as_secs() > minute * 60 {
                             conn.send_close_reason_no_retry("Connection failed due to inactivity").await;
@@ -1730,6 +1747,20 @@ impl Connection {
         }
     }
 
+    fn host_reclaim_cooldown_secs(&self) -> u64 {
+        // Seconds after the last local input before a host reclaim is
+        // automatically released back to the peer. Option empty/invalid
+        // -> 1 (default); 0 disables auto-release (manual toggle only).
+        match Config::get_option(keys::OPTION_HOST_RECLAIM_COOLDOWN)
+            .trim()
+            .parse::<i64>()
+        {
+            Ok(n) if n > 0 => n.min(3600) as u64,
+            Ok(_) => 0,
+            Err(_) => 1,
+        }
+    }
+
     fn peer_keyboard_enabled(&self) -> bool {
         self.keyboard && !self.disable_keyboard && !self.host_reclaimed
     }
@@ -1789,6 +1820,10 @@ impl Connection {
     }
 
     async fn on_local_input(&mut self) {
+        // Stamp every local-input notification (also while already
+        // reclaimed) so the auto-release cooldown below measures from
+        // the host's last actual input, not from the reclaim moment.
+        self.last_local_input_at = Some(Instant::now());
         if !self.is_remote() || !self.authorized || self.host_reclaimed {
             return;
         }
