@@ -16,7 +16,7 @@
 //! - (desktop only) a low level `rdev` listener thread reporting real
 //!   local input activity.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -76,9 +76,13 @@ pub fn notify_toggle_control() {
 // `rdev` listener API, hence the time correlation below.
 // ---------------------------------------------------------------------------
 
-#[derive(Default, Clone, Copy)]
+#[derive(Default)]
 struct SyntheticState {
-    last_mouse_move: Option<(Instant, i32, i32)>,
+    // Short history of injected mouse moves. A single slot races with
+    // rapid pans: by the time the OS hook reports an injected move, the
+    // slot may already hold a newer position, and the move is then
+    // misclassified as local input (false control reclaim).
+    recent_mouse_moves: VecDeque<(Instant, i32, i32)>,
     last_mouse_button: Option<Instant>,
     last_wheel: Option<Instant>,
     last_key: Option<Instant>,
@@ -89,7 +93,20 @@ lazy_static::lazy_static! {
 }
 
 pub fn record_synthetic_mouse_move(x: i32, y: i32) {
-    SYNTHETIC.lock().unwrap().last_mouse_move = Some((Instant::now(), x, y));
+    let mut state = SYNTHETIC.lock().unwrap();
+    let now = Instant::now();
+    state.recent_mouse_moves.push_back((now, x, y));
+    while state
+        .recent_mouse_moves
+        .front()
+        .map(|(t, _, _)| t.elapsed() >= Duration::from_millis(300))
+        .unwrap_or(false)
+    {
+        state.recent_mouse_moves.pop_front();
+    }
+    while state.recent_mouse_moves.len() > 128 {
+        state.recent_mouse_moves.pop_front();
+    }
 }
 
 pub fn record_synthetic_mouse_button() {
@@ -105,15 +122,20 @@ pub fn record_synthetic_key() {
 }
 
 fn synthetic_mouse_move_near(x: f64, y: f64) -> bool {
-    let lock = SYNTHETIC.lock().unwrap();
-    match lock.last_mouse_move {
-        Some((t, sx, sy)) if t.elapsed() < Duration::from_millis(200) => {
-            let dx = x - sx as f64;
-            let dy = y - sy as f64;
-            dx * dx + dy * dy <= 16.0
-        }
-        _ => false,
+    let mut lock = SYNTHETIC.lock().unwrap();
+    while lock
+        .recent_mouse_moves
+        .front()
+        .map(|(t, _, _)| t.elapsed() >= Duration::from_millis(300))
+        .unwrap_or(false)
+    {
+        lock.recent_mouse_moves.pop_front();
     }
+    lock.recent_mouse_moves.iter().any(|(_, sx, sy)| {
+        let dx = x - *sx as f64;
+        let dy = y - *sy as f64;
+        dx * dx + dy * dy <= 64.0
+    })
 }
 
 fn synthetic_recent(which: SyntheticKind) -> bool {

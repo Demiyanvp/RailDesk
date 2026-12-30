@@ -880,7 +880,11 @@ class InputModel {
 
   /// Send mouse movement event with distance in [x] and [y].
   Future<void> moveMouse(double x, double y) async {
-    if (!keyboardPerm) return;
+    // Movements are also sent without keyboard permission when the peer
+    // asked to show its cursor on the host (view-only / host-reclaimed
+    // sessions): the host either draws a ghost cursor or drops them.
+    // Buttons and keys remain blocked via keyboardPerm checks elsewhere.
+    if (!keyboardPerm && !showCursorAtHost) return;
     if (isViewCamera) return;
     var x2 = x.toInt();
     var y2 = y.toInt();
