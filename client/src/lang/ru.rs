@@ -373,6 +373,8 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Host takes control on local input", "Хост забирает управление при локальном вводе"),
         ("Show operator cursor on host", "Показывать курсор оператора у хоста"),
         ("Host has taken control", "Хост взял управление"),
+        ("Show my cursor on host", "Показывать мой курсор у хоста"),
+        ("Host reclaim cooldown (sec)", "Пауза после перехвата управления хостом (сек)"),
         ("LAN mode", "Режим локальной сети"),
         ("LAN only", "Только локальная сеть"),
         ("Via server", "Через сервер"),

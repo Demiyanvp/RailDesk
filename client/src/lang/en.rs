@@ -220,6 +220,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Show operator cursor on host", ""),
         ("Host has taken control", ""),
         ("Host takes control on local input", ""),
+        ("Host reclaim cooldown (sec)", ""),
         ("LAN mode", ""),
         ("LAN only", ""),
         ("Via server", ""),
