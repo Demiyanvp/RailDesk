@@ -130,7 +130,7 @@ pub fn get_default_api_server() -> String {
     option_env!("API_SERVER")
         .map(str::trim)
         .filter(|server| !server.is_empty())
-        .unwrap_or("https://server3.example.com")
+        .unwrap_or("https://admin.raildesk.ru")
         .trim_end_matches('/')
         .to_owned()
 }

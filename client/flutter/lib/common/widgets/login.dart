@@ -37,8 +37,11 @@ class _IconOP extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final svgFile =
-        kOpSvgList.contains(op.toLowerCase()) ? op.toLowerCase() : 'default';
+    final svgFile = op.toLowerCase() == 'krass id'
+        ? 'krass-id'
+        : kOpSvgList.contains(op.toLowerCase())
+            ? op.toLowerCase()
+            : 'default';
     return Container(
       margin: margin,
       child: icon == null
