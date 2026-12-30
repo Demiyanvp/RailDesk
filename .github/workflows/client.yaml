@@ -895,6 +895,16 @@ jobs:
             echo "3. **Linux:** установите .deb, запустите клиент и подключитесь."
             echo "4. **macOS (Apple Silicon):** откройте .dmg, перенесите приложение в «Программы», первый запуск — через правый клик → «Открыть»."
             echo "5. **Android:** установите APK, откройте приложение и подключитесь к серверу."
+            echo
+            echo "## Code signing policy"
+            echo
+            echo "Free code signing provided by SignPath.io, certificate by SignPath Foundation."
+            echo
+            echo "Windows binaries are code-signed via SignPath Foundation (SignPath.io)."
+            echo
+            echo "Committers and reviewers: [Demiyanvp](https://github.com/Demiyanvp)"
+            echo "Approvers: [Demiyanvp](https://github.com/Demiyanvp)"
+            echo "Privacy policy: This program will not transfer any information to other networked systems unless specifically requested by the user, such as connecting to a rendezvous/relay/server endpoint configured in the application for a remote session."
           } > ../release-notes.md
           ls -l
           cat ../release-notes.md
