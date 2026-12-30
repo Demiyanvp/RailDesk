@@ -52,158 +52,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   var watchIsInputMonitoring = false;
   var watchIsCanRecordAudio = false;
   Timer? _updateTimer;
-  Timer? _lanTimer;
-  List<dynamic> _lanPeers = [];
-  String _lanKey = '';
-  bool _lanLoaded = false;
-  int _emptyLanPolls = 0;
   bool isCardClosed = false;
 
   final RxBool _editHover = false.obs;
   final RxBool _block = false.obs;
 
   final GlobalKey _childKey = GlobalKey();
-
-  String _lanPeersKey(List<dynamic> peers) {
-    final items = peers
-        .map((p) =>
-            '${p['id'] ?? ''}|${p['hostname'] ?? ''}|${p['username'] ?? ''}|${p['platform'] ?? ''}')
-        .toList()
-      ..sort();
-    return items.join(';');
-  }
-
-  Future<void> _loadLanPeers() async {
-    try {
-      final json = await bind.mainGetLanPeers();
-      final decoded = jsonDecode(json);
-      if (!mounted || decoded is! List) {
-        return;
-      }
-      final key = _lanPeersKey(decoded);
-      if (key == _lanKey) {
-        return;
-      }
-      if (decoded.isEmpty && _lanPeers.isNotEmpty && _emptyLanPolls == 0) {
-        // Tolerate one transient empty result so the section does not
-        // flicker to "No devices found" while discovery is running.
-        _emptyLanPolls++;
-        return;
-      }
-      _lanKey = key;
-      _emptyLanPolls = decoded.isEmpty ? _emptyLanPolls + 1 : 0;
-      setState(() {
-        _lanPeers = decoded;
-        _lanLoaded = true;
-      });
-    } catch (_) {}
-  }
-
-  Widget buildDiscoveredPeers(BuildContext context) {
-    final peers = _lanPeers;
-    return Container(
-      margin: const EdgeInsets.only(top: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.wifi_find_rounded, size: 16),
-              const SizedBox(width: 6),
-              Text(translate('Nearby (LAN)'),
-                  style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: Theme.of(context).colorScheme.onSurface)),
-              const Spacer(),
-              IconButton(
-                icon: const Icon(Icons.refresh, size: 18),
-                tooltip: translate('Refresh'),
-                onPressed: () {
-                  bind.mainDiscover();
-                  _lanKey = '';
-                  _emptyLanPolls = 0;
-                  _loadLanPeers();
-                },
-              ),
-            ],
-          ),
-          if (peers.isEmpty)
-            _lanLoaded
-                ? Text(translate('No devices found in LAN'),
-                    style: TextStyle(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .onSurface
-                            .withOpacity(0.7)))
-                : const SizedBox.shrink()
-          else
-            for (final p in peers)
-              Builder(builder: (context) {
-                final id = '${p['id'] ?? ''}';
-                final hostname = '${p['hostname'] ?? ''}';
-                final username = '${p['username'] ?? ''}';
-                final platform = '${p['platform'] ?? ''}';
-                final title = hostname.isNotEmpty ? hostname : id;
-                final subtitle = [
-                  if (username.isNotEmpty) username,
-                  id,
-                  if (platform.isNotEmpty) platform
-                ].join(' · ');
-                final onSurface = Theme.of(context).colorScheme.onSurface;
-                return ListTile(
-                  dense: true,
-                  leading: Icon(
-                      platform.toLowerCase() == 'android'
-                          ? Icons.android
-                          : Icons.desktop_windows_outlined,
-                      size: 20,
-                      color: onSurface),
-                  title: Text(title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: onSurface)),
-                  subtitle: Text(subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          color: onSurface.withOpacity(0.7), fontSize: 12)),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.power_settings_new, size: 18),
-                        tooltip: translate('WOL'),
-                        onPressed: () => bind.mainWol(id: id),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.open_in_new, size: 18),
-                        tooltip: translate('Connect'),
-                        onPressed: () => connectMainDesktop(id,
-                            isFileTransfer: false,
-                            isViewCamera: false,
-                            isTerminal: false,
-                            isTcpTunneling: false,
-                            isRDP: false),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close, size: 18),
-                        tooltip: translate('Remove'),
-                        onPressed: () {
-                          bind.mainRemoveDiscovered(id: id);
-                          setState(() => _lanPeers
-                              .removeWhere((e) => '${e['id'] ?? ''}' == id));
-                          _lanKey = '';
-                          _loadLanPeers();
-                        },
-                      ),
-                    ],
-                  ),
-                );
-              }),
-        ],
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -242,7 +96,6 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       buildTip(context),
       if (!isOutgoingOnly) buildIDBoard(context),
       if (!isOutgoingOnly) buildPasswordBoard(context),
-      if (!isOutgoingOnly) buildDiscoveredPeers(context),
       FutureBuilder<Widget>(
         future: Future.value(
             Obx(() => buildHelpCards(stateGlobal.updateUrl.value))),
@@ -833,11 +686,6 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   @override
   void initState() {
     super.initState();
-    bind.mainDiscover();
-    _lanTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-      _loadLanPeers();
-    });
-    Future.microtask(_loadLanPeers);
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
       await gFFI.serverModel.fetchID();
       final error = await bind.mainGetError();
@@ -1001,7 +849,6 @@ class _DesktopHomePageState extends State<DesktopHomePage>
 
   @override
   void dispose() {
-    _lanTimer?.cancel();
     _uniLinksSubscription?.cancel();
     Get.delete<RxBool>(tag: 'stop-service');
     _updateTimer?.cancel();

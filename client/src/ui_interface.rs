@@ -738,9 +738,15 @@ pub fn peer_exists(id: &str) -> bool {
 
 #[inline]
 pub fn get_lan_peers() -> Vec<HashMap<&'static str, String>> {
+    // Only peers that answered the latest discovery round, deduped by id.
+    // Stale stored entries (e.g. from a previous session/server) otherwise
+    // linger forever and show up as phantom duplicates whose ids no longer
+    // exist on the rendezvous server ("ID does not exist" on connect).
+    let mut seen = std::collections::HashSet::new();
     config::LanPeers::load()
         .peers
         .iter()
+        .filter(|peer| peer.online && seen.insert(peer.id.clone()))
         .map(|peer| {
             HashMap::<&str, String>::from_iter([
                 ("id", peer.id.clone()),

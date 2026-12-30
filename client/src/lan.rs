@@ -313,7 +313,7 @@ async fn handle_received_peers(mut rx: UnboundedReceiver<config::DiscoveryPeer>)
             data = rx.recv() => match data {
                 Some(mut peer) => {
                     let in_response_set = !response_set.insert(peer.id.clone());
-                    if let Some(pos) = peers.iter().position(|x| x.is_same_peer(&peer) ) {
+                    if let Some(pos) = peers.iter().position(|x| x.id == peer.id) {
                         let peer1 = peers.remove(pos);
                         if in_response_set {
                             peer.ip_mac.extend(peer1.ip_mac);
@@ -335,6 +335,9 @@ async fn handle_received_peers(mut rx: UnboundedReceiver<config::DiscoveryPeer>)
         }
     }
 
+    // Prune peers that did not answer this discovery round so stale
+    // entries do not accumulate in the stored list forever.
+    peers.retain(|peer| peer.online);
     config::LanPeers::store(&peers);
     #[cfg(feature = "flutter")]
     crate::flutter_ffi::main_load_lan_peers();

@@ -2333,7 +2333,13 @@ class CursorModel with ChangeNotifier {
     final scale = parent.target?.canvasModel.scale ?? 1;
     final x0 = _displayOriginX - xoffset / scale;
     final y0 = _displayOriginY - yoffset / scale;
-    return Rect.fromLTWH(x0, y0, size.width / scale, size.height / scale);
+    final rect = Rect.fromLTWH(x0, y0, size.width / scale, size.height / scale);
+    if (rect.width > 0 && rect.height > 0) {
+      return rect;
+    }
+    // Fallback (e.g. canvas metrics not ready yet): use the display rect
+    // so touch/mouse pans are not silently discarded.
+    return parent.target?.ffiModel.rect ?? rect;
   }
 
   Offset getCanvasOffsetToCenterCursor() {
@@ -2388,7 +2394,9 @@ class CursorModel with ChangeNotifier {
     final adjust = parent.target?.canvasModel.getAdjustY() ?? 0;
     final newPos = _getNewPos(offset.dx, offset.dy, adjust);
     final visibleRect = getVisibleRect();
-    if (!isPointInRect(newPos, visibleRect)) {
+    if (visibleRect.width > 0 &&
+        visibleRect.height > 0 &&
+        !isPointInRect(newPos, visibleRect)) {
       return null;
     }
     final rect = parent.target?.ffiModel.rect;
@@ -2442,16 +2450,18 @@ class CursorModel with ChangeNotifier {
     double dx = delta.dx;
     double dy = delta.dy;
     if (parent.target?.imageModel.image == null) return;
-    final scale = parent.target?.canvasModel.scale ?? 1.0;
+    var scale = parent.target?.canvasModel.scale ?? 1.0;
+    if (scale <= 0 || !scale.isFinite) scale = 1.0;
     dx /= scale;
     dy /= scale;
     final r = getVisibleRect();
     var cx = r.center.dx;
     var cy = r.center.dy;
     var tryMoveCanvasX = false;
+    final displayRect = parent.target?.ffiModel.rect;
     if (dx > 0) {
       final maxCanvasCanMove = _displayOriginX +
-          (parent.target?.imageModel.image!.width ?? 1280) -
+          (displayRect?.width ?? 1280) -
           r.right.roundToDouble();
       tryMoveCanvasX = _x + dx > cx && maxCanvasCanMove > 0;
       if (tryMoveCanvasX) {
@@ -2473,7 +2483,7 @@ class CursorModel with ChangeNotifier {
     var tryMoveCanvasY = false;
     if (dy > 0) {
       final mayCanvasCanMove = _displayOriginY +
-          (parent.target?.imageModel.image!.height ?? 720) -
+          (displayRect?.height ?? 720) -
           r.bottom.roundToDouble();
       tryMoveCanvasY = _y + dy > cy && mayCanvasCanMove > 0;
       if (tryMoveCanvasY) {
@@ -2580,15 +2590,19 @@ class CursorModel with ChangeNotifier {
         return Offset(x, y);
       }
 
-      final scale = parent.target?.canvasModel.scale ?? 1.0;
+      var scale = parent.target?.canvasModel.scale ?? 1.0;
+      if (scale <= 0 || !scale.isFinite) scale = 1.0;
       var movement =
           movementInRect(_x + delta.dx / scale, _y + delta.dy / scale, rect);
       if (movement == null) {
         return;
       }
-      movement = movementInRect(movement.dx, movement.dy, getVisibleRect());
-      if (movement == null) {
-        return;
+      final visibleRect = getVisibleRect();
+      if (visibleRect.width > 0 && visibleRect.height > 0) {
+        movement = movementInRect(movement.dx, movement.dy, visibleRect);
+        if (movement == null) {
+          return;
+        }
       }
 
       _x = movement.dx;
