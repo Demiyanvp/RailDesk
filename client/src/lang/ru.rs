@@ -372,6 +372,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Deny LAN discovery", "Запретить обнаружение в локальной сети"),
         ("Host takes control on local input", "Хост забирает управление при локальном вводе"),
         ("Show operator cursor on host", "Показывать курсор оператора у хоста"),
+        ("Host has taken control", "Хост взял управление"),
         ("LAN mode", "Режим локальной сети"),
         ("LAN only", "Только локальная сеть"),
         ("Via server", "Через сервер"),
