@@ -20,7 +20,8 @@ const kOpSvgList = [
   'okta',
   'facebook',
   'azure',
-  'auth0'
+  'auth0',
+  'vk'
 ];
 
 class _IconOP extends StatelessWidget {
@@ -75,7 +76,8 @@ class ButtonOP extends StatelessWidget {
   Widget build(BuildContext context) {
     final opLabel = {
           'github': 'GitHub',
-          'gitlab': 'GitLab'
+          'gitlab': 'GitLab',
+          'vk': 'VK'
         }[op.toLowerCase()] ??
         toCapitalized(op);
     return Row(children: [
