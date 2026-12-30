@@ -313,18 +313,14 @@ mod windows_impl {
     fn draw_arrow(bits: *mut u8) {
         // Premultiplied BGRA, rendered with 3x3 supersampling for smooth
         // edges. Layers (back to front): soft shadow (offset outer
-        // polygon), dark border (outer minus inner), warm orange
-        // vertical gradient fill (lighter at the tip).
+        // polygon), dark border (outer minus inner), semi-transparent
+        // white fill - a translucent copy of the standard cursor.
         let inner = super::shrunk_arrow();
         let shadow: Vec<(f64, f64)> =
             ARROW_POINTS.iter().map(|&(x, y)| (x + 1.5, y + 2.0)).collect();
         let size = OVERLAY_SIZE as usize;
         const SAMPLES: [f64; 3] = [0.25, 0.5, 0.75];
         for row in 0..size {
-            let t = row as f64 / (size.saturating_sub(1).max(1) as f64);
-            let fill_r = 255.0 + (241.0 - 255.0) * t;
-            let fill_g = 176.0 + (124.0 - 176.0) * t;
-            let fill_b = 66.0 + (24.0 - 66.0) * t;
             for col in 0..size {
                 let (mut c_fill, mut c_border, mut c_shadow) = (0u32, 0u32, 0u32);
                 for &oy in &SAMPLES {
@@ -341,9 +337,9 @@ mod windows_impl {
                     }
                 }
                 let layers = [
-                    (0.0, 0.0, 0.0, c_shadow as f64 / 9.0 * 0.30),
-                    (26.0, 24.0, 22.0, c_border as f64 / 9.0),
-                    (fill_r, fill_g, fill_b, c_fill as f64 / 9.0 * 0.96),
+                    (0.0, 0.0, 0.0, c_shadow as f64 / 9.0 * 0.28),
+                    (24.0, 24.0, 28.0, c_border as f64 / 9.0 * 0.92),
+                    (248.0, 248.0, 248.0, c_fill as f64 / 9.0 * 0.62),
                 ];
                 let (mut out_r, mut out_g, mut out_b, mut out_a) =
                     (0.0f64, 0.0f64, 0.0f64, 0.0f64);
