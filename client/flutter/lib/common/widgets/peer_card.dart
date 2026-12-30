@@ -131,7 +131,7 @@ class _PeerCardState extends State<_PeerCard>
     var name = hideUsernameOnCard == true
         ? peer.hostname
         : '${peer.username}${peer.username.isNotEmpty && peer.hostname.isNotEmpty ? '@' : ''}${peer.hostname}';
-    if (widget.tab == PeerTabIndex.lan && peer.ip.isNotEmpty) {
+    if ((widget.tab == PeerTabIndex.lan || widget.tab == PeerTabIndex.lanDevices) && peer.ip.isNotEmpty) {
       name = name.isEmpty ? peer.ip : '$name \u00b7 ${peer.ip}';
     }
     return name;
@@ -767,6 +767,7 @@ abstract class BasePeerCard extends StatelessWidget {
               }
               break;
             case PeerTabIndex.lan:
+            case PeerTabIndex.lanDevices:
               await bind.mainRemoveDiscovered(id: id);
               bind.mainLoadLanPeers();
               break;
@@ -1033,12 +1034,12 @@ class FavoritePeerCard extends BasePeerCard {
 }
 
 class DiscoveredPeerCard extends BasePeerCard {
-  DiscoveredPeerCard({required Peer peer, EdgeInsets? menuPadding, Key? key})
-      : super(
-            peer: peer,
-            tab: PeerTabIndex.lan,
-            menuPadding: menuPadding,
-            key: key);
+  DiscoveredPeerCard(
+      {required Peer peer,
+      EdgeInsets? menuPadding,
+      Key? key,
+      PeerTabIndex tab = PeerTabIndex.lan})
+      : super(peer: peer, tab: tab, menuPadding: menuPadding, key: key);
 
   @override
   Future<List<MenuEntryBase<String>>> _buildMenuItems(

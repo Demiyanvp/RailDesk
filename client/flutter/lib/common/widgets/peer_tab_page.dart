@@ -66,6 +66,9 @@ class _PeerTabPageState extends State<PeerTabPage>
       ),
       ({dynamic hint}) => gFFI.groupModel.pull(force: hint == null),
     ),
+    _TabEntry(NearbyDevicesView(
+      menuPadding: _menuPadding(),
+    )),
   ];
   RelativeRect? mobileTabContextMenuPos;
 
@@ -409,6 +412,7 @@ class _PeerTabPageState extends State<PeerTabPage>
                 bind.mainLoadFavPeers();
                 break;
               case 2:
+              case 5:
                 for (var p in peers) {
                   await bind.mainRemoveDiscovered(id: p.id);
                 }

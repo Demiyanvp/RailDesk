@@ -16,19 +16,21 @@ enum PeerTabIndex {
   lan,
   ab,
   group,
+  lanDevices,
 }
 
 class PeerTabModel with ChangeNotifier {
   WeakReference<FFI> parent;
   int get currentTab => _currentTab;
   int _currentTab = 0; // index in tabNames
-  static const int maxTabCount = 5;
+  static const int maxTabCount = 6;
   static const List<String> tabNames = [
     'Recent sessions',
     'Favorites',
-    'Nearby devices',
+    'Discovered',
     'Address book',
     'Accessible devices',
+    'Nearby devices',
   ];
   static const List<IconData> icons = [
     Icons.access_time_filled,
@@ -36,6 +38,7 @@ class PeerTabModel with ChangeNotifier {
     Icons.explore,
     IconFont.addressBook,
     IconFont.deviceGroupFill,
+    Icons.devices_other,
   ];
   List<bool> isEnabled = List.from([
     true,
@@ -43,6 +46,7 @@ class PeerTabModel with ChangeNotifier {
     !isWeb,
     !(bind.isDisableAb() || bind.isDisableAccount()),
     !(bind.isDisableGroupPanel() || bind.isDisableAccount()),
+    !isWeb,
   ]);
   final List<bool> _isVisible = List.filled(maxTabCount, true, growable: false);
   List<bool> get isVisibleEnabled => () {
@@ -52,8 +56,8 @@ class PeerTabModel with ChangeNotifier {
         }
         return list;
       }();
-  // LAN (nearby devices) tab shown last (rightmost) in the home tab bar.
-  final List<int> orders = [0, 1, 3, 4, 2];
+  final List<int> orders =
+      List.generate(maxTabCount, (index) => index, growable: false);
   List<int> get visibleEnabledOrderedIndexs =>
       orders.where((e) => isVisibleEnabled[e]).toList();
   List<Peer> _selectedPeers = List.empty(growable: true);
@@ -84,8 +88,9 @@ class PeerTabModel with ChangeNotifier {
     } catch (e) {
       debugPrint("failed to get peer tab visible list:$e");
     }
-    // The LAN (nearby devices) tab must always be available on the home page.
+    // The LAN/discovered tabs must always be available on the home page.
     _isVisible[PeerTabIndex.lan.index] = true;
+    _isVisible[PeerTabIndex.lanDevices.index] = true;
     // order
     try {
       final option = bind.getLocalFlutterOption(k: kOptionPeerTabOrder);

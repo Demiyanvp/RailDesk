@@ -431,6 +431,7 @@ abstract class BasePeersView extends StatelessWidget {
         peers = gFFI.favoritePeersModel;
         break;
       case PeerTabIndex.lan:
+      case PeerTabIndex.lanDevices:
         peers = gFFI.lanPeersModel;
         break;
       case PeerTabIndex.ab:
@@ -499,6 +500,37 @@ class DiscoveredPeersView extends BasePeersView {
           peerCardBuilder: (Peer peer) => DiscoveredPeerCard(
             peer: peer,
             menuPadding: menuPadding,
+          ),
+        );
+
+  @override
+  Widget build(BuildContext context) {
+    final widget = super.build(context);
+    bind.mainLoadLanPeers();
+    final now = DateTime.now();
+    if (_lastDiscover == null ||
+        now.difference(_lastDiscover!).inSeconds >= 30) {
+      _lastDiscover = now;
+      bind.mainDiscover();
+    }
+    return widget;
+  }
+}
+
+class NearbyDevicesView extends BasePeersView {
+  // Same LAN peer list as DiscoveredPeersView, exposed as its own tab at
+  // the right end of the home tab bar ("Nearby devices" / LAN devices).
+  static DateTime? _lastDiscover;
+
+  NearbyDevicesView(
+      {Key? key, EdgeInsets? menuPadding, ScrollController? scrollController})
+      : super(
+          key: key,
+          peerTabIndex: PeerTabIndex.lanDevices,
+          peerCardBuilder: (Peer peer) => DiscoveredPeerCard(
+            peer: peer,
+            menuPadding: menuPadding,
+            tab: PeerTabIndex.lanDevices,
           ),
         );
 
