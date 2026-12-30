@@ -2716,8 +2716,9 @@ class CursorModel with ChangeNotifier {
     // the host cursor position. The ghost cursor stays separate from
     // the host cursor and merges back once permission is restored.
     final input = parent.target?.inputModel;
-    final ghostMode =
-        input != null && !input.keyboardPerm && input.showCursorAtHost;
+    final ghostMode = input != null &&
+        input.showCursorAtHost &&
+        (input.isViewOnly || !input.keyboardPerm);
     if (!ghostMode) {
       _x = double.parse(evt['x']);
       _y = double.parse(evt['y']);
