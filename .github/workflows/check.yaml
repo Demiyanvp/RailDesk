@@ -59,7 +59,13 @@ jobs:
         with:
           prefix-key: check-server
 
+      - name: Prepare sqlx compile database (mirrors Dockerfile)
+        run: |
+          python3 -c "import sqlite3; sqlite3.connect('sqlx-compile.sqlite3').execute('create table peer (guid blob primary key not null, id varchar(100) not null, uuid blob not null, pk blob not null, created_at datetime not null default(current_timestamp), user blob, status tinyint, note varchar(300), info text not null) without rowid')"
+
       - name: cargo check (server workspace)
+        env:
+          DATABASE_URL: sqlite://${{ github.workspace }}/sqlx-compile.sqlite3
         run: cargo check --workspace --locked
 
   rust-client:
@@ -118,6 +124,30 @@ jobs:
         with:
           workspaces: client
           prefix-key: check-client
+
+      - name: Install stable Rust for codegen
+        run: rustup toolchain install stable --profile minimal
+
+      - name: Install flutter_rust_bridge_codegen
+        run: cargo +stable install flutter_rust_bridge_codegen --version 1.80.1 --features uuid 2>&1 | tee frb-install.log; test -x ~/.cargo/bin/flutter_rust_bridge_codegen
+
+      - name: Generate flutter_rust_bridge bindings
+        working-directory: client
+        run: |
+          set +e
+          export CARGO_NET_RETRY=5
+          mok=0
+          for i in 1 2 3; do if cargo metadata --locked --format-version 1 -q > /dev/null 2> cargo-meta.log; then mok=1; break; fi; echo "::error title=frb-meta::cargo metadata attempt $i failed"; sleep 5; done
+          if [ "$mok" -ne 1 ]; then echo "::error title=frb-meta::cargo metadata failed after retries"; head -16 cargo-meta.log | while IFS= read -r l; do echo "::error title=frb-meta::$l"; done || true; cargo tree -i gtk-sys --locked 2>&1 | head -12 | while IFS= read -r l; do echo "::error title=frb-meta::tree $l"; done || true; fi
+          cargo fetch --locked 2> cargo-fetch.log || echo "::error title=frb-meta::cargo fetch --locked failed"
+          CARGO_NET_OFFLINE=true ~/.cargo/bin/flutter_rust_bridge_codegen \
+            --rust-input ./src/flutter_ffi.rs \
+            --dart-output ./flutter/lib/generated_bridge.dart \
+            --rust-output ./src/bridge_generated.rs \
+            --c-output ./flutter/macos/Runner/bridge_generated.h 2>&1 | tee frb-gen.log
+          ec=${PIPESTATUS[0]}
+          if [ "$ec" -ne 0 ]; then echo "::error title=frb-gen::exit=$ec"; grep "CargoMetadata" frb-gen.log | tail -1 | rev | cut -c1-350 | rev | while IFS= read -r l; do echo "::error title=frb-gen::tail: $l"; done || true; grep -inE "error|panic|failed" frb-gen.log | head -6 | while IFS= read -r l; do echo "::error title=frb-gen::$l"; done || true; tail -3 frb-gen.log | while IFS= read -r l; do echo "::error title=frb-gen::$l"; done || true; fi
+          exit $ec
 
       - name: cargo check (client)
         working-directory: client
