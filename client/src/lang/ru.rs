@@ -241,6 +241,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Socks5 Proxy", "SOCKS5-прокси"),
         ("Socks5/Http(s) Proxy", "SOCKS5/HTTP(S)-прокси"),
         ("Discovered", "Найдено"),
+        ("Nearby devices", "Устройства в локальной сети"),
         ("install_daemon_tip", "Для запуска при загрузке необходимо установить системную службу"),
         ("Remote ID", "Удалённый ID"),
         ("Paste", "Вставить"),

@@ -12,6 +12,7 @@ class Peer {
   String username; // pc username
   String hostname;
   String platform;
+  String ip; // LAN ip address, empty for non-LAN peers
   String alias;
   List<dynamic> tags;
   bool forceAlwaysRelay = false;
@@ -43,7 +44,10 @@ class Peer {
         rdpUsername = json['rdpUsername'] ?? '',
         loginName = json['loginName'] ?? '',
         device_group_name = json['device_group_name'] ?? '',
-        sameServer = json['same_server'];
+        sameServer = json['same_server'],
+        ip = json['ip'] ?? '' {
+    online = json['online'] == 'true' || json['online'] == true;
+  }
 
   Map<String, dynamic> toJson() {
     return <String, dynamic>{
@@ -61,6 +65,8 @@ class Peer {
       'loginName': loginName,
       'device_group_name': device_group_name,
       'same_server': sameServer,
+      'ip': ip,
+      'online': online.toString(),
     };
   }
 
@@ -105,6 +111,7 @@ class Peer {
     required this.loginName,
     required this.device_group_name,
     this.sameServer,
+    this.ip = '',
   });
 
   Peer.loading()
@@ -136,7 +143,8 @@ class Peer {
         rdpPort == other.rdpPort &&
         rdpUsername == other.rdpUsername &&
         device_group_name == other.device_group_name &&
-        loginName == other.loginName;
+        loginName == other.loginName &&
+        ip == other.ip;
   }
 
   Peer.copy(Peer other)
@@ -154,6 +162,7 @@ class Peer {
             rdpUsername: other.rdpUsername,
             loginName: other.loginName,
             device_group_name: other.device_group_name,
+            ip: other.ip,
             sameServer: other.sameServer);
 }
 

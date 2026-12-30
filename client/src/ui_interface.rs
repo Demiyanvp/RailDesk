@@ -753,6 +753,8 @@ pub fn get_lan_peers() -> Vec<HashMap<&'static str, String>> {
                 ("username", peer.username.clone()),
                 ("hostname", peer.hostname.clone()),
                 ("platform", peer.platform.clone()),
+                ("ip", peer.ip_mac.keys().next().cloned().unwrap_or_default()),
+                ("online", peer.online.to_string()),
             ])
         })
         .collect()

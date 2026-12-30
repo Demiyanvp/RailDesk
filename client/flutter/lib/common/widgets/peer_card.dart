@@ -127,10 +127,18 @@ class _PeerCardState extends State<_PeerCard>
     );
   }
 
-  makeChild(bool isPortrait, Peer peer) {
-    final name = hideUsernameOnCard == true
+  String _peerName(Peer peer) {
+    var name = hideUsernameOnCard == true
         ? peer.hostname
         : '${peer.username}${peer.username.isNotEmpty && peer.hostname.isNotEmpty ? '@' : ''}${peer.hostname}';
+    if (widget.tab == PeerTabIndex.lan && peer.ip.isNotEmpty) {
+      name = name.isEmpty ? peer.ip : '$name \u00b7 ${peer.ip}';
+    }
+    return name;
+  }
+
+  makeChild(bool isPortrait, Peer peer) {
+    final name = _peerName(peer);
     final greyStyle = TextStyle(
         fontSize: 11,
         color: Theme.of(context).textTheme.titleLarge?.color?.withOpacity(0.6));
@@ -246,9 +254,7 @@ class _PeerCardState extends State<_PeerCard>
       BuildContext context, Peer peer, Rx<BoxDecoration?> deco) {
     hideUsernameOnCard ??=
         bind.mainGetBuildinOption(key: kHideUsernameOnCard) == 'Y';
-    final name = hideUsernameOnCard == true
-        ? peer.hostname
-        : '${peer.username}${peer.username.isNotEmpty && peer.hostname.isNotEmpty ? '@' : ''}${peer.hostname}';
+    final name = _peerName(peer);
     final child = Card(
       color: Colors.transparent,
       elevation: 0,

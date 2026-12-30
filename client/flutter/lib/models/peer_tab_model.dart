@@ -26,7 +26,7 @@ class PeerTabModel with ChangeNotifier {
   static const List<String> tabNames = [
     'Recent sessions',
     'Favorites',
-    'Discovered',
+    'Nearby devices',
     'Address book',
     'Accessible devices',
   ];
@@ -52,8 +52,8 @@ class PeerTabModel with ChangeNotifier {
         }
         return list;
       }();
-  final List<int> orders =
-      List.generate(maxTabCount, (index) => index, growable: false);
+  // LAN (nearby devices) tab shown last (rightmost) in the home tab bar.
+  final List<int> orders = [0, 1, 3, 4, 2];
   List<int> get visibleEnabledOrderedIndexs =>
       orders.where((e) => isVisibleEnabled[e]).toList();
   List<Peer> _selectedPeers = List.empty(growable: true);
@@ -84,6 +84,8 @@ class PeerTabModel with ChangeNotifier {
     } catch (e) {
       debugPrint("failed to get peer tab visible list:$e");
     }
+    // The LAN (nearby devices) tab must always be available on the home page.
+    _isVisible[PeerTabIndex.lan.index] = true;
     // order
     try {
       final option = bind.getLocalFlutterOption(k: kOptionPeerTabOrder);
