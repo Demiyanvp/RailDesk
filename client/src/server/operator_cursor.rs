@@ -311,29 +311,56 @@ mod windows_impl {
     }
 
     fn draw_arrow(bits: *mut u8) {
-        // Premultiplied BGRA. Outer polygon: semi-transparent white
-        // border, inner polygon: semi-transparent orange fill.
-        const BORDER: [u8; 4] = [190, 190, 190, 190];
-        const FILL: [u8; 4] = [0, 104, 190, 190];
+        // Premultiplied BGRA, rendered with 3x3 supersampling for smooth
+        // edges. Layers (back to front): soft shadow (offset outer
+        // polygon), dark border (outer minus inner), warm orange
+        // vertical gradient fill (lighter at the tip).
         let inner = super::shrunk_arrow();
+        let shadow: Vec<(f64, f64)> =
+            ARROW_POINTS.iter().map(|&(x, y)| (x + 1.5, y + 2.0)).collect();
         let size = OVERLAY_SIZE as usize;
+        const SAMPLES: [f64; 3] = [0.25, 0.5, 0.75];
         for row in 0..size {
+            let t = row as f64 / (size.saturating_sub(1).max(1) as f64);
+            let fill_r = 255.0 + (241.0 - 255.0) * t;
+            let fill_g = 176.0 + (124.0 - 176.0) * t;
+            let fill_b = 66.0 + (24.0 - 66.0) * t;
             for col in 0..size {
-                let px = col as f64 + 0.5;
-                let py = row as f64 + 0.5;
-                let color = if super::point_in_polygon(&inner, px, py) {
-                    FILL
-                } else if super::point_in_polygon(&ARROW_POINTS, px, py) {
-                    BORDER
-                } else {
-                    [0, 0, 0, 0]
-                };
+                let (mut c_fill, mut c_border, mut c_shadow) = (0u32, 0u32, 0u32);
+                for &oy in &SAMPLES {
+                    for &ox in &SAMPLES {
+                        let px = col as f64 + ox;
+                        let py = row as f64 + oy;
+                        if super::point_in_polygon(&inner, px, py) {
+                            c_fill += 1;
+                        } else if super::point_in_polygon(&ARROW_POINTS, px, py) {
+                            c_border += 1;
+                        } else if super::point_in_polygon(&shadow, px, py) {
+                            c_shadow += 1;
+                        }
+                    }
+                }
+                let layers = [
+                    (0.0, 0.0, 0.0, c_shadow as f64 / 9.0 * 0.30),
+                    (26.0, 24.0, 22.0, c_border as f64 / 9.0),
+                    (fill_r, fill_g, fill_b, c_fill as f64 / 9.0 * 0.96),
+                ];
+                let (mut out_r, mut out_g, mut out_b, mut out_a) =
+                    (0.0f64, 0.0f64, 0.0f64, 0.0f64);
+                for (r, g, b, a) in layers {
+                    let w = a * (1.0 - out_a);
+                    out_r += r * w;
+                    out_g += g * w;
+                    out_b += b * w;
+                    out_a += w;
+                }
                 let idx = (row * size + col) * 4;
+                let to_byte = |v: f64| v.round().clamp(0.0, 255.0) as u8;
                 unsafe {
-                    *bits.add(idx) = color[0];
-                    *bits.add(idx + 1) = color[1];
-                    *bits.add(idx + 2) = color[2];
-                    *bits.add(idx + 3) = color[3];
+                    *bits.add(idx) = to_byte(out_b);
+                    *bits.add(idx + 1) = to_byte(out_g);
+                    *bits.add(idx + 2) = to_byte(out_r);
+                    *bits.add(idx + 3) = to_byte(out_a * 255.0);
                 }
             }
         }
