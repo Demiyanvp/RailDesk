@@ -683,14 +683,20 @@ jobs:
           export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android21-clang"
           SYSROOT="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
-          export RUSTFLAGS="-Lnative=$SYSROOT/usr/lib/aarch64-linux-android -Lnative=$SYSROOT/usr/lib/aarch64-linux-android/21"
-          # Rust compiler-rt references android_getCpuFeatures (NDK cpufeatures).
-          # No system library on Android exports it and the clang driver does not
-          # effectively link libcpufeatures.a here, so libraildesk.so had an
-          # unresolved symbol and crashed instantly at load time on device.
-          # Provide it (getauxval HWCAP mapping is what NDK cpu-features.c does
-          # for aarch64) plus a no-op __loader_remove_thread_local_dtor (only
-          # used for dlclose cleanup of thread_local dtors; absent pre-API31).
+          # NOTE: do NOT add -Lnative=$SYSROOT/usr/lib/aarch64-linux-android here.
+          # That dir contains a static libc.a; putting it on the search path first
+          # makes ld resolve -lc to the .a instead of the 21/libc.so stub, statically
+          # linking an uninitialized bionic libc into libraildesk.so. Its globals
+          # (auxv) are only set by __libc_init at process start, so the DSO crashed
+          # instantly at load in getauxval (libaom ctor). Fixed in 1.4.5.
+          export RUSTFLAGS=""
+          # Defensive weak stubs: compiler-rt may reference android_getCpuFeatures
+          # (NDK cpufeatures), which no system library exports; the mapping to
+          # getauxval(AT_HWCAP) is what NDK cpu-features.c does for aarch64.
+          # __loader_remove_thread_local_dtor is only used for dlclose cleanup
+          # of thread_local dtors and is absent pre-API31. (The actual 1.4.5
+          # crash root cause was a statically linked sysroot libc.a - see the
+          # RUSTFLAGS note above - not these symbols, but keep the stubs.)
           cat > /tmp/android-stubs.c <<'STUBEOF'
           #include <stdint.h>
           #include <sys/auxv.h>
@@ -704,8 +710,6 @@ jobs:
           if [ -f "$LIBVPX" ]; then "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objdump" -f "$LIBVPX" 2>/dev/null | grep -m1 "file format" | while IFS= read -r l; do echo "::warning title=android-vpx::libvpx.a $l"; done || true; else echo "::warning title=android-vpx::libvpx.a MISSING at $LIBVPX"; fi
           pkg-config --modversion vpx 2>/dev/null | while IFS= read -r l; do echo "::warning title=android-vpx::host pkg-config vpx=$l"; done || true
           echo "::warning title=android-ndk::NDK=$ANDROID_NDK_HOME"
-          find "$ANDROID_NDK_HOME" -name "libndk_compat.a" 2>/dev/null | head -2 | while IFS= read -r l; do echo "::warning title=android-ndk::found $l"; done || true
-          ls "$SYSROOT/usr/lib/aarch64-linux-android/" 2>/dev/null | grep -i compat | while IFS= read -r l; do echo "::warning title=android-ndk::sysroot-lib: $l"; done || true
           cargo ndk -t arm64-v8a -o flutter/android/app/src/main/jniLibs build --lib --release --features flutter 2>&1 | tee build-rust.log
           ec=${PIPESTATUS[0]}
           if [ "$ec" -ne 0 ]; then echo "::error title=build::exit=$ec"; grep -A4 -E "error(\[|:)" build-rust.log | head -18 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; grep -rh "rustc-link-search" target/aarch64-linux-android/release/build/scrap-*/output 2>/dev/null | sort -u | head -4 | while IFS= read -r l; do echo "::error title=build::$l"; done || true; tail -3 build-rust.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::tail: $l"; done || true; fi
@@ -765,6 +769,8 @@ jobs:
           if unzip -l raildesk-android-arm64.apk | grep -q "liblibraildesk.so"; then echo "::error title=android-libs::liblibraildesk.so shipped instead of libraildesk.so"; exit 1; fi
           unzip -p raildesk-android-arm64.apk lib/arm64-v8a/libraildesk.so > /tmp/libraildesk-check.so
           if nm -D /tmp/libraildesk-check.so 2>/dev/null | grep -q " U android_getCpuFeatures"; then echo "::error title=android-libs::android_getCpuFeatures still undefined in libraildesk.so (instant crash on Android)"; exit 1; fi
+          if ! readelf -d /tmp/libraildesk-check.so | grep -q "Shared library: \[libc.so\]"; then echo "::error title=android-libs::libraildesk.so has no DT_NEEDED libc.so - static sysroot libc.a was linked (instant crash in getauxval at load; regression of the 1.4.5 bug)"; exit 1; fi
+          if nm -D /tmp/libraildesk-check.so 2>/dev/null | grep -qE "^[0-9a-f]+ [Tt] (getauxval|malloc|free|memcpy)$"; then echo "::error title=android-libs::bionic libc symbols defined locally in libraildesk.so (static libc linked; instant crash on device)"; exit 1; fi
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -850,6 +856,12 @@ jobs:
               echo "### Что нового в 1.4.4"
               echo
               echo "- **Android больше не падает при запуске (попытка 2):** найдена вторая причина мгновенного вылета — нативной библиотеке не хватало символа android_getCpuFeatures (cpufeatures из NDK), которого нет в системных библиотеках Android. Теперь библиотека компонуется с этим символом, а в CI добавлена проверка APK на отсутствие undefined-символа."
+              echo
+            fi
+            if [ "$ver" = "1.4.5" ]; then
+              echo "### Что нового в 1.4.5"
+              echo
+              echo "- **Android: исправлен мгновенный вылет при запуске (найдена настоящая причина):** по tombstone с телефона выяснилось, что нативная библиотека падала при загрузке в функции getauxval (инициализация libaom). Из-за флага -Lnative в сборке линкер брал статическую libc.a из sysroot NDK вместо системной, и библиотека получала неинициализированную копию libc. Флаг убран; в CI добавлены проверки, что libc линкуется динамически. Если у вас стоит 1.4.4 — обновитесь на 1.4.5, прошлые «фиксы» вылета не касались."
               echo
             fi
             echo "### Файлы"
