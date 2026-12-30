@@ -162,9 +162,16 @@ jobs:
           if [ "$ec" -ne 0 ]; then echo "::error title=frb-gen::exit=$ec"; grep "CargoMetadata" frb-gen.log | tail -1 | rev | cut -c1-350 | rev | while IFS= read -r l; do echo "::error title=frb-gen::tail: $l"; done || true; grep -inE "error|panic|failed" frb-gen.log | head -6 | while IFS= read -r l; do echo "::error title=frb-gen::$l"; done || true; tail -3 frb-gen.log | while IFS= read -r l; do echo "::error title=frb-gen::$l"; done || true; fi
           exit $ec
 
+      # mirror release Linux build (build.py --flutter): cargo build --features flutter --lib --release (hwcodec/vram/unix-file-copy-paste default off)
       - name: cargo check (client)
         working-directory: client
-        run: cargo check --locked
+        run: |
+          set +e
+          export CARGO_TERM_COLOR=never
+          cargo check --locked --lib --features flutter 2>&1 | tee cargo-check.log
+          ec=${PIPESTATUS[0]}
+          if [ "$ec" -ne 0 ]; then grep -E "^error" cargo-check.log | head -12 | cut -c1-300 | while IFS= read -r l; do echo "::error title=check::$l"; done || true; tail -3 cargo-check.log | cut -c1-300 | while IFS= read -r l; do echo "::error title=check::tail: $l"; done || true; fi
+          exit $ec
 
   dart-analyze:
     name: Dart analyze (client)
