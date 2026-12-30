@@ -131,6 +131,19 @@ fn synthetic_mouse_move_near(x: f64, y: f64) -> bool {
     {
         lock.recent_mouse_moves.pop_front();
     }
+    // Fast path: the OS hook reports injected moves almost immediately,
+    // so any watcher move within 100ms of an injection is synthetic
+    // regardless of position. Recorded and hook coordinates can diverge
+    // under display scaling / DPI virtualization, which previously made
+    // rapid pans look like local input and kept falsely reclaiming.
+    if lock
+        .recent_mouse_moves
+        .back()
+        .map(|(t, _, _)| t.elapsed() < Duration::from_millis(100))
+        .unwrap_or(false)
+    {
+        return true;
+    }
     lock.recent_mouse_moves.iter().any(|(_, sx, sy)| {
         let dx = x - *sx as f64;
         let dy = y - *sy as f64;
