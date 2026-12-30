@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:auto_size_text_field/auto_size_text_field.dart';
 import 'package:flutter/material.dart';
@@ -87,6 +88,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
           if (!bind.isCustomClient() && !isIOS)
             Obx(() => _buildUpdateUI(stateGlobal.updateUrl.value)),
           _buildRemoteIDTextField(),
+          const NearbyLanSection(),
         ])),
         SliverFillRemaining(
           hasScrollBody: true,
@@ -372,5 +374,129 @@ class _ConnectionPageState extends State<ConnectionPage> {
       Get.delete<TextEditingController>();
     }
     super.dispose();
+  }
+}
+
+/// "Nearby (LAN)" section for the mobile Connection page.
+///
+/// Mirrors the desktop home-page section: periodically polls discovered
+/// LAN peers and offers connect / wake-on-LAN / remove actions.
+class NearbyLanSection extends StatefulWidget {
+  const NearbyLanSection({Key? key}) : super(key: key);
+
+  @override
+  State<NearbyLanSection> createState() => _NearbyLanSectionState();
+}
+
+class _NearbyLanSectionState extends State<NearbyLanSection> {
+  Timer? _lanTimer;
+  List<dynamic> _lanPeers = [];
+  String _lastLanJson = '';
+
+  @override
+  void initState() {
+    super.initState();
+    bind.mainDiscover();
+    _lanTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      _loadLanPeers();
+    });
+    Future.microtask(_loadLanPeers);
+  }
+
+  @override
+  void dispose() {
+    _lanTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _loadLanPeers() async {
+    try {
+      final json = await bind.mainGetLanPeers();
+      if (json == _lastLanJson) {
+        return;
+      }
+      _lastLanJson = json;
+      final decoded = jsonDecode(json);
+      if (mounted && decoded is List) {
+        setState(() => _lanPeers = decoded);
+      }
+    } catch (_) {}
+  }
+
+  Widget _peerTile(dynamic p) {
+    final id = '${p['id'] ?? ''}';
+    final hostname = '${p['hostname'] ?? ''}';
+    final username = '${p['username'] ?? ''}';
+    final platform = '${p['platform'] ?? ''}';
+    final title = hostname.isNotEmpty ? hostname : id;
+    final subtitle = [
+      if (username.isNotEmpty) username,
+      id,
+      if (platform.isNotEmpty) platform
+    ].join(' · ');
+    return ListTile(
+      dense: true,
+      leading: const Icon(Icons.desktop_windows_outlined, size: 20),
+      title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            icon: const Icon(Icons.power_settings_new, size: 18),
+            tooltip: translate('WOL'),
+            onPressed: () => bind.mainWol(id: id),
+          ),
+          IconButton(
+            icon: const Icon(Icons.open_in_new, size: 18),
+            tooltip: translate('Connect'),
+            onPressed: () => connect(context, id),
+          ),
+          IconButton(
+            icon: const Icon(Icons.close, size: 18),
+            tooltip: translate('Remove'),
+            onPressed: () {
+              bind.mainRemoveDiscovered(id: id);
+              _lastLanJson = '';
+              _loadLanPeers();
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(top: 12, bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.wifi_find_rounded, size: 16),
+              const SizedBox(width: 6),
+              Text(translate('Nearby (LAN)'),
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              const Spacer(),
+              IconButton(
+                icon: const Icon(Icons.refresh, size: 18),
+                tooltip: translate('Refresh'),
+                onPressed: () {
+                  bind.mainDiscover();
+                  _lastLanJson = '';
+                  _loadLanPeers();
+                },
+              ),
+            ],
+          ),
+          if (_lanPeers.isEmpty)
+            Text(translate('No devices found in LAN'))
+          else
+            for (final p in _lanPeers) _peerTile(p),
+        ],
+      ),
+    );
   }
 }
