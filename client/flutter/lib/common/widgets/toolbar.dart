@@ -495,16 +495,22 @@ Future<List<TToggleMenu>> toolbarCursor(
   if (pi.platform != kPeerPlatformAndroid) {
     final state = ShowCursorAtHostState.find(id);
     final option = 'show-cursor-at-host';
+    // Greyed out when the host disabled operator cursor display
+    // (older hosts do not report it, and the toggle stays enabled).
+    final hostOperatorCursor =
+        ffiModel.permissions['operator_cursor'] != false;
     v.add(TToggleMenu(
         child: Text(translate('Show my cursor on host')),
         value: state.value,
-        onChanged: (value) async {
-          if (value == null) return;
-          await bind.sessionToggleOption(
-              sessionId: sessionId, value: option);
-          state.value = bind.sessionGetToggleOptionSync(
-              sessionId: sessionId, arg: option);
-        }));
+        onChanged: hostOperatorCursor
+            ? (value) async {
+                if (value == null) return;
+                await bind.sessionToggleOption(
+                    sessionId: sessionId, value: option);
+                state.value = bind.sessionGetToggleOptionSync(
+                    sessionId: sessionId, arg: option);
+              }
+            : null));
   }
   // follow remote cursor
   if (pi.platform != kPeerPlatformAndroid &&

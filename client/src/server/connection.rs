@@ -502,6 +502,9 @@ impl Connection {
         if !conn.block_input {
             conn.send_permission(Permission::BlockInput, false).await;
         }
+        if !conn.show_operator_cursor {
+            conn.send_permission(Permission::OperatorCursor, false).await;
+        }
         let mut test_delay_timer =
             crate::raildesk_interval(time::interval_at(Instant::now(), TEST_DELAY_TIMEOUT));
         let mut last_recv_time = Instant::now();
@@ -611,6 +614,8 @@ impl Connection {
                                     conn.hide_operator_cursor_ghost();
                                 }
                                 conn.notify_permission_state("operator_cursor", enabled).await;
+                                conn.send_permission(Permission::OperatorCursor, enabled)
+                                    .await;
                             } else if &name == "clipboard" {
                                 conn.clipboard = enabled;
                                 conn.send_permission(Permission::Clipboard, enabled).await;

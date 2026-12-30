@@ -1709,6 +1709,9 @@ impl<T: InvokeUiSession> Remote<T> {
                             Ok(Permission::BlockInput) => {
                                 self.handler.set_permission("block_input", p.enabled);
                             }
+                            Ok(Permission::OperatorCursor) => {
+                                self.handler.set_permission("operator_cursor", p.enabled);
+                            }
                             _ => {}
                         }
                     }
