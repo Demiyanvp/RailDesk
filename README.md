@@ -12,6 +12,7 @@ RailDesk — форк форка: клиентская часть основан
 - RustDesk (оригинальный проект): https://rustdesk.com — исходный код: https://github.com/rustdesk/rustdesk
 - Сайт RailDesk: https://raildesk.ru
 - Открытый код RailDesk (GitHub): https://github.com/Demiyanvp/RailDesk
+- Лицензия: GNU AGPLv3 (см. файл LICENSE в корне репозитория).
 
 ## How to build manually
 
