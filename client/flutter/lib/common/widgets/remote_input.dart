@@ -215,6 +215,12 @@ class _RawTouchGestureDetectorRegionState
     if (isNotTouchBasedDevice()) {
       return;
     }
+    // A one-finger pan (touch drag) already owns this touch: a slow
+    // drag start or a brief pause must not turn into a spontaneous
+    // right click on the host.
+    if (_touchModePanStarted) {
+      return;
+    }
     if (!ffi.ffiModel.isPeerMobile) {
       if (handleTouch) {
         final isMoved = await ffi.cursorModel
