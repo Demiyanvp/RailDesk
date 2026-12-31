@@ -555,21 +555,48 @@ class ServerModel with ChangeNotifier {
   void addConnection(Map<String, dynamic> evt) {
     try {
       final client = Client.fromJson(jsonDecode(evt["client"]));
+      // Permission-state pushes for an already-known client also arrive
+      // through addConnection. Update the stored client in place instead
+      // of rebuilding its tab: _addTab re-arms the CM window auto-hide
+      // timer and re-shows/minimizes the window, so every permission
+      // flip (e.g. host reclaim toggling while the host types) made the
+      // panel flap between expanded and collapsed states.
+      var isNewClient = false;
+      var wasAuthorized = false;
+      final index = _clients.indexWhere((c) => c.id == client.id);
+      if (index >= 0) {
+        final stored = _clients[index];
+        wasAuthorized = stored.authorized;
+        stored.authorized = client.authorized;
+        stored.isFileTransfer = client.isFileTransfer;
+        stored.isViewCamera = client.isViewCamera;
+        stored.isTerminal = client.isTerminal;
+        stored.portForward = client.portForward;
+        stored.name = client.name;
+        stored.peerId = client.peerId;
+        stored.keyboard = client.keyboard;
+        stored.clipboard = client.clipboard;
+        stored.audio = client.audio;
+        stored.file = client.file;
+        stored.restart = client.restart;
+        stored.recording = client.recording;
+        stored.blockInput = client.blockInput;
+        stored.disconnected = client.disconnected;
+        stored.fromSwitch = client.fromSwitch;
+        stored.inVoiceCall = client.inVoiceCall;
+        stored.incomingVoiceCall = client.incomingVoiceCall;
+        stored.hostReclaimed = client.hostReclaimed;
+        stored.showOperatorCursor = client.showOperatorCursor;
+      } else {
+        _clients.add(client);
+        isNewClient = true;
+      }
       if (client.authorized) {
         parent.target?.dialogManager.dismissByTag(getLoginDialogTag(client.id));
-        final index = _clients.indexWhere((c) => c.id == client.id);
-        if (index < 0) {
-          _clients.add(client);
-        } else {
-          _clients[index].authorized = true;
-        }
-      } else {
-        if (_clients.any((c) => c.id == client.id)) {
-          return;
-        }
-        _clients.add(client);
       }
-      _addTab(client);
+      if (isNewClient) {
+        _addTab(client);
+      }
       // remove disconnected
       final index_disconnected = _clients
           .indexWhere((c) => c.disconnected && c.peerId == client.peerId);
@@ -577,10 +604,12 @@ class ServerModel with ChangeNotifier {
         _clients.removeAt(index_disconnected);
         tabController.remove(index_disconnected);
       }
-      if (desktopType == DesktopType.cm && !hideCm) {
+      if (isNewClient && desktopType == DesktopType.cm && !hideCm) {
         showCmWindow();
       }
-      scrollToBottom();
+      if (isNewClient || (client.authorized && !wasAuthorized)) {
+        scrollToBottom();
+      }
       notifyListeners();
       if (isAndroid && !client.authorized) showLoginDialog(client);
       if (isAndroid) androidUpdatekeepScreenOn();
@@ -599,8 +628,11 @@ class ServerModel with ChangeNotifier {
     Future.delayed(Duration.zero, () async {
       if (!hideCm) windowOnTop(null);
     });
-    // Only do the hidden task when on Desktop.
-    if (client.authorized && isDesktop) {
+    // Only do the hidden task when on Desktop. Guard against re-arming
+    // on every tab rebuild (updateClientState re-adds all tabs):
+    // stacked timers minimize the CM window at staggered times and
+    // make the panel flap.
+    if (client.authorized && isDesktop && cmHiddenTimer == null) {
       cmHiddenTimer = Timer(const Duration(seconds: 3), () {
         if (!hideCm) windowManager.minimize();
         cmHiddenTimer = null;
