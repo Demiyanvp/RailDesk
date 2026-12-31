@@ -1,5 +1,5 @@
 [package]
-version = "1.4.16"
+version = "1.4.17"
 name = "RailDesk"
 authors = ["Krass Team <info@krass.one>"]
 edition = "2021"
