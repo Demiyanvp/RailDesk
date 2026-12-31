@@ -257,6 +257,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("d3d_render_tip", "When D3D rendering is enabled, the remote control screen may be black on some machines."),
         ("printer-requires-installed-{}-client-tip", "In order to use remote printing, {} needs to be installed on this device."),
         ("printer-os-requirement-tip", "The printer outgoing function requires Windows 10 or higher."),
+        ("printer-driver-not-included-tip", "The virtual printer driver is not included in this portable build. Install RailDesk with the installer to use remote printing."),
         ("printer-{}-not-installed-tip", "The {} Printer is not installed."),
         ("printer-{}-ready-tip", "The {} Printer is installed and ready to use."),
         ("auto-print-tip", "Print automatically using the selected printer."),

@@ -2286,15 +2286,23 @@ class __PrinterState extends State<_Printer> {
                 ),
         ),
         Obx(
-          () => failedMsg.value.isEmpty
-              ? Offstage()
-              : Align(
-                  alignment: Alignment.topLeft,
-                  child: Text(failedMsg.value,
-                          style: DefaultTextStyle.of(context)
-                              .style
-                              .copyWith(color: Colors.red))
-                      .marginOnly(bottom: 10.0)),
+          () {
+            final failed = failedMsg.value;
+            if (failed.isEmpty) return Offstage();
+            // The portable build does not bundle the virtual printer
+            // driver INF; show a hint instead of the raw OS-level
+            // error ("...does not exists").
+            final driverMissing = failed.contains('does not exists');
+            return Align(
+                alignment: Alignment.topLeft,
+                child: Text(
+                        driverMissing
+                            ? translate('printer-driver-not-included-tip')
+                            : failed,
+                        style: DefaultTextStyle.of(context).style.copyWith(
+                            color: driverMissing ? null : Colors.red))
+                    .marginOnly(bottom: 10.0));
+          },
         ),
         _Button('Install {$appName} Printer', () {
           failedMsg.value = '';

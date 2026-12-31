@@ -682,6 +682,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Use D3D rendering", "Использовать визуализацию D3D"),
         ("Printer", "Принтер"),
         ("printer-os-requirement-tip", "Для работы функции исходящей связи с принтером требуется Windows 10 или более поздней версии."),
+        ("printer-driver-not-included-tip", "Виртуальный драйвер принтера не входит в портативную сборку. Установите RailDesk с помощью установщика, чтобы пользоваться удалённой печатью."),
         ("printer-requires-installed-{}-client-tip", "Чтобы использовать удалённую печать, {} должен быть установлен на этом устройстве."),
         ("printer-{}-not-installed-tip", "Принтер {} не установлен."),
         ("printer-{}-ready-tip", "Принтер {} установлен и готов к использованию."),
