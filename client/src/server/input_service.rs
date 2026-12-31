@@ -709,7 +709,14 @@ pub fn handle_mouse(evt: &MouseEvent, conn: i32) {
     // tell synthetic events apart from real physical input.
     match evt.mask & 0x7 {
         MOUSE_TYPE_MOVE => super::host_control::record_synthetic_mouse_move(evt.x, evt.y),
-        MOUSE_TYPE_DOWN | MOUSE_TYPE_UP => super::host_control::record_synthetic_mouse_button(),
+        MOUSE_TYPE_DOWN => {
+            super::host_control::record_synthetic_mouse_button();
+            track_peer_button(evt.mask >> 3, true);
+        }
+        MOUSE_TYPE_UP => {
+            super::host_control::record_synthetic_mouse_button();
+            track_peer_button(evt.mask >> 3, false);
+        }
         MOUSE_TYPE_WHEEL | MOUSE_TYPE_TRACKPAD => super::host_control::record_synthetic_wheel(),
         _ => {}
     }
@@ -771,18 +778,56 @@ pub fn fix_key_down_timeout_loop() {
 /// by synthetic peer input. Called when the host reclaims control so a
 /// peer drag or held modifiers cannot stick after its remaining
 /// events are ignored (button-up/key-up would never be processed).
+// Mouse buttons (raw MOUSE_BUTTON_* codes) currently held down by
+// peer input, tracked in handle_mouse(). release_all_peer_input()
+// must only release buttons somebody actually pressed: blanket
+// mouse_up injections appear at OS hooks as phantom clicks (input
+// visualizers show Left/Right/Scroll "clicks" appearing by
+// themselves, and apps reacting to button-release can misfire).
+lazy_static::lazy_static! {
+    static ref PEER_HELD_BUTTONS: Mutex<Vec<i32>> = Mutex::new(Vec::new());
+}
+
+fn track_peer_button(button: i32, down: bool) {
+    match button {
+        MOUSE_BUTTON_LEFT
+        | MOUSE_BUTTON_RIGHT
+        | MOUSE_BUTTON_WHEEL
+        | MOUSE_BUTTON_BACK
+        | MOUSE_BUTTON_FORWARD => {}
+        _ => return,
+    }
+    let mut held = PEER_HELD_BUTTONS.lock().unwrap();
+    if down {
+        if !held.contains(&button) {
+            held.push(button);
+        }
+    } else if let Some(pos) = held.iter().position(|b| *b == button) {
+        held.remove(pos);
+    }
+}
+
 pub fn release_all_peer_input() {
     fix_key_down_timeout(true);
     release_device_modifiers();
+    let held: Vec<i32> = {
+        let mut held = PEER_HELD_BUTTONS.lock().unwrap();
+        std::mem::take(&mut *held)
+    };
+    if held.is_empty() {
+        return;
+    }
     let mut en = ENIGO.lock().unwrap();
-    for button in [
-        MouseButton::Left,
-        MouseButton::Right,
-        MouseButton::Middle,
-        MouseButton::Back,
-        MouseButton::Forward,
-    ] {
-        en.mouse_up(button);
+    for button in held {
+        let btn = match button {
+            MOUSE_BUTTON_LEFT => MouseButton::Left,
+            MOUSE_BUTTON_RIGHT => MouseButton::Right,
+            MOUSE_BUTTON_WHEEL => MouseButton::Middle,
+            MOUSE_BUTTON_BACK => MouseButton::Back,
+            MOUSE_BUTTON_FORWARD => MouseButton::Forward,
+            _ => continue,
+        };
+        en.mouse_up(btn);
     }
 }
 
