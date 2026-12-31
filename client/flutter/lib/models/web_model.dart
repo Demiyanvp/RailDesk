@@ -50,6 +50,8 @@ class PlatformFFI {
     throw UnimplementedError();
   }
 
+  Future<void> loginTipsCheckUpdate() async {}
+
   bool registerEventHandler(
       String eventName, String handlerName, HandleEvent handler,
       {bool replace = false}) {
