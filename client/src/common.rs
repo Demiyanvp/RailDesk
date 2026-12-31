@@ -890,19 +890,31 @@ pub fn check_software_update() {
 
 #[tokio::main(flavor = "current_thread")]
 pub async fn do_check_software_update() -> hbb_common::ResultType<()> {
-    let (request, url) =
-        hbb_common::version_check_request(hbb_common::VER_TYPE_RAILDESK_CLIENT.to_string());
+    // Releases are published on GitHub. (The legacy api-server endpoint
+    // from version_check_request is not configured in our builds -
+    // $API_SERVER is empty, so the old POST always failed silently.)
+    let url = "https://api.github.com/repos/Demiyanvp/RailDesk/releases/latest";
     let latest_release_response = create_http_client_async()
-        .post(url)
-        .json(&request)
+        .get(url)
+        .header("User-Agent", format!("{}/{}", get_app_name(), crate::VERSION))
+        .header("Accept", "application/vnd.github+json")
         .send()
         .await?;
+    if !latest_release_response.status().is_success() {
+        bail!(
+            "version check http status: {}",
+            latest_release_response.status()
+        );
+    }
     let bytes = latest_release_response.bytes().await?;
-    let resp: hbb_common::VersionCheckResponse = serde_json::from_slice(&bytes)?;
-    let response_url = resp.url;
-    let latest_release_version = response_url.rsplit('/').next().unwrap_or_default();
+    let resp: serde_json::Value = serde_json::from_slice(&bytes)?;
+    let response_url = resp["html_url"].as_str().unwrap_or_default().to_owned();
+    let latest_release_version = resp["tag_name"].as_str().unwrap_or_default();
 
-    if get_version_number(&latest_release_version) > get_version_number(crate::VERSION) {
+    if !response_url.is_empty()
+        && get_version_number(latest_release_version.trim_start_matches('v'))
+            > get_version_number(crate::VERSION)
+    {
         #[cfg(feature = "flutter")]
         {
             let mut m = HashMap::new();

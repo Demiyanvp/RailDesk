@@ -268,6 +268,58 @@ class PlatformFFI {
 
   void stopDesktopWebListener() {}
 
+  Future<void> loginTipsCheckUpdate() async {
+    if (!isAndroid) return;
+    var url = ffiBind.mainGetSoftwareUpdateUrl();
+    // The version check runs asynchronously in Rust; retry briefly.
+    for (var i = 0; i < 5 && url.isEmpty; i++) {
+      await Future.delayed(const Duration(seconds: 2));
+      url = ffiBind.mainGetSoftwareUpdateUrl();
+    }
+    if (url.isEmpty) return;
+    var tag = url.split('/').last;
+    if (tag.startsWith('v')) tag = tag.substring(1);
+    final apkName = 'raildesk-android-$tag.apk';
+    final dir = await getApplicationCacheDirectory();
+    final savePath = '${dir.path.replaceAll('\\', '/')}/$apkName';
+    final downloadBase = url.replaceAll('/tag/', '/download/');
+    await downloadApkFile('$downloadBase/$apkName', savePath, (v) {
+      if (v <= 0) {
+        return;
+      }
+      if (v >= 100) {
+        invokeMethod(AndroidChannel.kInstallApk, savePath);
+      }
+    });
+  }
+
+  Future<bool> downloadApkFile(String url, String path,
+      [void Function(double)? callback]) async {
+    final file = File(path);
+    print("download $url to $path");
+    HttpClient client = HttpClient();
+    HttpClientRequest req = await client.getUrl(Uri.parse(url));
+    HttpClientResponse resp = await req.close();
+    if (resp.statusCode != 200) {
+      print("download failed: ${resp.statusCode}");
+      return false;
+    }
+    final total = resp.contentLength;
+    int received = 0;
+    final sink = file.openWrite();
+    await for (final chunk in resp) {
+      sink.add(chunk);
+      received += chunk.length;
+      if (callback != null && total > 0) {
+        callback(received * 100.0 / total);
+      }
+    }
+    await sink.flush();
+    await sink.close();
+    print("download done ${file.lengthSync()} bytes");
+    return true;
+  }
+
   void setMethodCallHandler(FMethod callback) {
     _toAndroidChannel.setMethodCallHandler((call) async {
       callback(call.method, call.arguments);

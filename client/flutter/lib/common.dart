@@ -3822,6 +3822,10 @@ void checkUpdate() {
       });
       Timer(const Duration(seconds: 1), () async {
         bind.mainGetSoftwareUpdateUrl();
+        if (isAndroid) {
+          Future.delayed(const Duration(seconds: 2),
+              () => platformFFI.loginTipsCheckUpdate());
+        }
       });
     }
   }

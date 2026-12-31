@@ -14,6 +14,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.ClipboardManager
+import android.net.Uri
+import android.provider.Settings
 import android.os.Bundle
 import android.os.Build
 import android.os.IBinder
@@ -220,6 +222,14 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
 
                 }
+                "install_apk" -> {
+                    if (call.arguments is String) {
+                        val resultInstall = installApk(call.arguments as String)
+                        result.success(resultInstall)
+                    } else {
+                        result.success(false)
+                    }
+                }
                 "try_sync_clipboard" -> {
                     rdClipboardManager?.syncClipboard(true)
                     result.success(true)
@@ -271,6 +281,35 @@ class MainActivity : FlutterActivity() {
                     result.error("-1", "No such method", null)
                 }
             }
+        }
+    }
+
+    private fun installApk(path: String): Boolean {
+        return try {
+            val file = java.io.File(path)
+            if (!file.exists()) {
+                Log.e("RailDesk", "APK not found: $path")
+                return false
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
+                    .setData(Uri.parse("package:$packageName"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(intent)
+                return false
+            }
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                this, "$packageName.fileprovider", file
+            )
+            val intent = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+            true
+        } catch (e: Exception) {
+            Log.e("RailDesk", "installApk failed", e)
+            false
         }
     }
 

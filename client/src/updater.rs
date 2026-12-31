@@ -247,3 +247,106 @@ pub fn get_download_file_from_url(url: &str) -> Option<PathBuf> {
     let filename = url.split('/').last()?;
     Some(std::env::temp_dir().join(filename))
 }
+
+/// Windows portable-zip self-update: extract the zip with PowerShell,
+/// then swap files via a detached batch script (stop service, kill
+/// running instances incl. tray, robocopy over the app dir, restart)
+/// and exit this process.
+#[cfg(target_os = "windows")]
+pub fn update_from_zip(zip_path: &str) -> ResultType<()> {
+    use std::os::windows::process::CommandExt;
+    use std::process::Command;
+
+    let exe_path = std::env::current_exe()?;
+    let app_dir = exe_path
+        .parent()
+        .ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::Other, "invalid exe parent path")
+        })?
+        .to_path_buf();
+    let exe_name = exe_path
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "raildesk.exe".to_owned());
+
+    let tmp_root = std::env::temp_dir().join("raildesk-update");
+    let extract_dir = tmp_root.join("extract");
+    std::fs::remove_dir_all(&tmp_root).ok();
+    std::fs::create_dir_all(&extract_dir)?;
+
+    let ps_quote = |s: &str| s.replace('\'', "''");
+    let extract_cmd = format!(
+        "Expand-Archive -LiteralPath '{}' -DestinationPath '{}' -Force",
+        ps_quote(zip_path),
+        ps_quote(&extract_dir.display().to_string())
+    );
+    let status = Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            &extract_cmd,
+        ])
+        .creation_flags(winapi::um::winbase::CREATE_NO_WINDOW)
+        .status()?;
+    if !status.success() {
+        bail!("failed to extract update zip with PowerShell Expand-Archive");
+    }
+
+    let src_dir = if extract_dir.join(&exe_name).exists() {
+        extract_dir.clone()
+    } else {
+        let mut found = None;
+        for entry in std::fs::read_dir(&extract_dir)? {
+            let p = entry?.path();
+            if p.is_dir() && p.join(&exe_name).exists() {
+                found = Some(p);
+                break;
+            }
+        }
+        found.ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::Other,
+                "executable not found in update zip",
+            )
+        })?
+    };
+
+    let bat_template = r#"@echo off
+set "SRC=__SRC__"
+set "DST=__DST__"
+set "EXE=__EXE__"
+set "ZIP=__ZIP__"
+set "SVC=__SVC__"
+sc stop "%SVC%" >nul 2>&1
+taskkill /im "%EXE%" /f >nul 2>&1
+:waitloop
+tasklist /fi "imagename eq %EXE%" 2>nul | find /i "%EXE%" >nul
+if not errorlevel 1 (
+  timeout /t 1 /nobreak >nul
+  goto waitloop
+)
+timeout /t 1 /nobreak >nul
+robocopy "%SRC%" "%DST%" /E /R:5 /W:2 /NFL /NDL /NJH /NJS >nul
+sc start "%SVC%" >nul 2>&1
+start "" "%DST%\%EXE%"
+rmdir /s /q "%SRC%" >nul 2>&1
+del "%ZIP%" >nul 2>&1
+del "%~f0" >nul 2>&1
+"#;
+    let bat = bat_template
+        .replace("__SRC__", &src_dir.display().to_string())
+        .replace("__DST__", &app_dir.display().to_string())
+        .replace("__EXE__", &exe_name)
+        .replace("__ZIP__", zip_path)
+        .replace("__SVC__", &crate::common::get_app_name());
+    let bat_path = tmp_root.join("update.bat");
+    std::fs::write(&bat_path, bat.replace('\n', "\r\n"))?;
+
+    Command::new("cmd")
+        .args(["/C", &bat_path.display().to_string()])
+        .creation_flags(0x00000200 | 0x00000008) // CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS
+        .spawn()?;
+    std::process::exit(0);
+}

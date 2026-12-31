@@ -437,11 +437,13 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         updateUrl.isNotEmpty &&
         !isCardClosed &&
         bind.mainUriPrefixSync().contains('raildesk')) {
-      final isToUpdate = (isWindows || isMacOS) && bind.mainIsInstalled();
+      // Windows portable builds update in-app from the release zip;
+      // macOS updates in-app only when installed, else opens the page.
+      final isToUpdate =
+          isWindows || (isMacOS && bind.mainIsInstalled());
       String btnText = isToUpdate ? 'Click to update' : 'Click to download';
       GestureTapCallback onPressed = () async {
-        final Uri url = Uri.parse('https://example.com/download');
-        await launchUrl(url);
+        await launchUrl(Uri.parse(updateUrl));
       };
       if (isToUpdate) {
         onPressed = () {

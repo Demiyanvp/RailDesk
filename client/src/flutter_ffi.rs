@@ -2537,22 +2537,17 @@ pub fn main_get_common(key: String) -> String {
                 }
             }
         } else if key.starts_with("download-file-") {
-            let _version = key.replace("download-file-", "");
+            let version = key
+                .replace("download-file-", "")
+                .trim_start_matches('v')
+                .to_owned();
+            // Asset names of our GitHub releases (.github/workflows/client.yaml).
             #[cfg(target_os = "windows")]
-            return match crate::platform::windows::is_msi_installed() {
-                Ok(true) => format!("raildesk-{_version}-x86_64.msi"),
-                Ok(false) => format!("raildesk-{_version}-x86_64.exe"),
-                Err(e) => {
-                    log::error!("Failed to check if is msi: {}", e);
-                    format!("error:update-failed-check-msi-tip")
-                }
-            };
+            return format!("raildesk-{version}-Windows-x86_64-stable.zip");
             #[cfg(target_os = "macos")]
             {
-                return if cfg!(target_arch = "x86_64") {
-                    format!("raildesk-{_version}-x86_64.dmg")
-                } else if cfg!(target_arch = "aarch64") {
-                    format!("raildesk-{_version}-aarch64.dmg")
+                return if cfg!(target_arch = "aarch64") {
+                    "raildesk-macos-apple-silicon.dmg".to_owned()
                 } else {
                     "error:unsupported".to_owned()
                 };
@@ -2649,6 +2644,11 @@ pub fn main_set_common(_key: String, _value: String) {
                     } else if f.ends_with(".msi") {
                         if let Err(e) = crate::platform::update_me_msi(f, false) {
                             log::error!("Failed to run the update msi: {}", e);
+                        }
+                    } else if f.ends_with(".zip") {
+                        #[cfg(target_os = "windows")]
+                        if let Err(e) = crate::updater::update_from_zip(f) {
+                            log::error!("Failed to update from zip: {}", e);
                         }
                     } else {
                         // unreachable!()
