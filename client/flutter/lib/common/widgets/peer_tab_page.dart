@@ -37,6 +37,17 @@ class _TabEntry {
   _TabEntry(this.widget, [this.load]);
 }
 
+/// Manual LAN refresh: force a fresh discovery round (bypassing the
+/// 30s build throttle in DiscoveredPeersView) and reload the list.
+void _reloadLanPeers() {
+  gFFI.peerTabModel.lanLoading.value = true;
+  bind.mainDiscover();
+  bind.mainLoadLanPeers();
+  Future.delayed(const Duration(seconds: 2), () {
+    gFFI.peerTabModel.lanLoading.value = false;
+  });
+}
+
 EdgeInsets? _menuPadding() {
   return (isDesktop || isWebDesktop) ? kDesktopMenuPadding : null;
 }
@@ -50,9 +61,11 @@ class _PeerTabPageState extends State<PeerTabPage>
     _TabEntry(FavoritePeersView(
       menuPadding: _menuPadding(),
     )),
-    _TabEntry(DiscoveredPeersView(
-      menuPadding: _menuPadding(),
-    )),
+    _TabEntry(
+        DiscoveredPeersView(
+          menuPadding: _menuPadding(),
+        ),
+        ({dynamic hint}) => _reloadLanPeers()),
     _TabEntry(
         AddressBook(
           menuPadding: _menuPadding(),
@@ -66,9 +79,11 @@ class _PeerTabPageState extends State<PeerTabPage>
       ),
       ({dynamic hint}) => gFFI.groupModel.pull(force: hint == null),
     ),
-    _TabEntry(NearbyDevicesView(
-      menuPadding: _menuPadding(),
-    )),
+    _TabEntry(
+        NearbyDevicesView(
+          menuPadding: _menuPadding(),
+        ),
+        ({dynamic hint}) => _reloadLanPeers()),
   ];
   RelativeRect? mobileTabContextMenuPos;
 
@@ -561,6 +576,11 @@ class _PeerTabPageState extends State<PeerTabPage>
           index: PeerTabIndex.ab, loading: gFFI.abModel.currentAbLoading),
       _createRefresh(
           index: PeerTabIndex.group, loading: gFFI.groupModel.groupLoading),
+      _createRefresh(
+          index: PeerTabIndex.lan, loading: gFFI.peerTabModel.lanLoading),
+      _createRefresh(
+          index: PeerTabIndex.lanDevices,
+          loading: gFFI.peerTabModel.lanLoading),
       Offstage(
         offstage: model.currentTabCachedPeers.isEmpty,
         child: _createMultiSelection(),
@@ -630,6 +650,13 @@ class _PeerTabPageState extends State<PeerTabPage>
       if (model.currentTab == PeerTabIndex.group.index)
         _createRefresh(
             index: PeerTabIndex.group, loading: gFFI.groupModel.groupLoading),
+      if (model.currentTab == PeerTabIndex.lan.index)
+        _createRefresh(
+            index: PeerTabIndex.lan, loading: gFFI.peerTabModel.lanLoading),
+      if (model.currentTab == PeerTabIndex.lanDevices.index)
+        _createRefresh(
+            index: PeerTabIndex.lanDevices,
+            loading: gFFI.peerTabModel.lanLoading),
     ];
     final List<Widget> dynamicActions = [
       if (model.currentTabCachedPeers.isNotEmpty) _createMultiSelection(),

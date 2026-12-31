@@ -21,6 +21,8 @@ enum PeerTabIndex {
 
 class PeerTabModel with ChangeNotifier {
   WeakReference<FFI> parent;
+  // Spinner state for the LAN tab refresh action (manual discovery round).
+  final RxBool lanLoading = false.obs;
   int get currentTab => _currentTab;
   int _currentTab = 0; // index in tabNames
   static const int maxTabCount = 6;
