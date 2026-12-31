@@ -527,6 +527,7 @@ class ServerModel with ChangeNotifier {
     }
 
     final oldClientLenght = _clients.length;
+    final oldClientIds = _clients.map((c) => c.id).toSet();
     _clients.clear();
     tabController.state.value.tabs.clear();
 
@@ -542,7 +543,11 @@ class ServerModel with ChangeNotifier {
     if (desktopType == DesktopType.cm) {
       if (_clients.isEmpty) {
         hideCmWindow();
-      } else if (!hideCm) {
+      } else if (!hideCm &&
+          _clients.any((c) => !oldClientIds.contains(c.id))) {
+        // Only pop the window for genuinely new connections. Rebuilds
+        // caused by state changes of existing clients must not
+        // re-show/re-focus the panel.
         showCmWindow();
       }
     }
