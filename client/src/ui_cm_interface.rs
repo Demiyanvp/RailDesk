@@ -216,7 +216,7 @@ impl<T: InvokeUiCM> ConnectionManager<T> {
                     match name {
                         "keyboard" => c.keyboard = enabled,
                         "host_reclaimed" => c.host_reclaimed = enabled,
-                        "show_operator_cursor" => c.show_operator_cursor = enabled,
+                        "operator_cursor" => c.show_operator_cursor = enabled,
                         _ => {}
                     }
                     Some(c.clone())
@@ -224,7 +224,12 @@ impl<T: InvokeUiCM> ConnectionManager<T> {
                 None => None,
             }
         };
-        bump_clients_state_version();
+        // NOTE: no bump_clients_state_version() here. Permission flips
+        // (host reclaim toggling while the host types, operator-cursor
+        // toggles) already reach Dart synchronously via add_connection
+        // below. Bumping the version forced the Dart poll into a full
+        // client-list rebuild + showCmWindow() on every flip, making
+        // the CM panel pop up/down by itself.
         if let Some(client) = client_opt {
             self.ui_handler.add_connection(&client);
         }
