@@ -43,8 +43,6 @@ class _AddressBookState extends State<AddressBook> {
           return Center(
               child: ElevatedButton(
                   onPressed: loginDialog, child: Text(translate("Login"))));
-        } else if (gFFI.userModel.networkError.isNotEmpty) {
-          return netWorkErrorWidget();
         } else {
           return Column(
             children: [
@@ -52,6 +50,14 @@ class _AddressBookState extends State<AddressBook> {
               if (gFFI.abModel.currentAbLoading.value &&
                   gFFI.abModel.currentAbEmpty)
                 const LinearProgressIndicator(),
+              // Account API failures (e.g. admin.raildesk.ru timeout)
+              // must not blank out the address book: local/cache data
+              // stays visible, the error is a dismissible banner.
+              buildErrorBanner(context,
+                  loading: gFFI.abModel.currentAbLoading,
+                  err: gFFI.userModel.networkError,
+                  retry: () => gFFI.userModel.refreshCurrentUser(),
+                  close: () => gFFI.userModel.networkError.value = ''),
               buildErrorBanner(context,
                   loading: gFFI.abModel.currentAbLoading,
                   err: gFFI.abModel.currentAbPullError,

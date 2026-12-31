@@ -34,8 +34,6 @@ class _MyGroupState extends State<MyGroup> {
         return Center(
             child: ElevatedButton(
                 onPressed: loginDialog, child: Text(translate("Login"))));
-      } else if (gFFI.userModel.networkError.isNotEmpty) {
-        return netWorkErrorWidget();
       } else if (gFFI.groupModel.groupLoading.value && gFFI.groupModel.emtpy) {
         return const Center(
           child: CircularProgressIndicator(),
@@ -43,6 +41,11 @@ class _MyGroupState extends State<MyGroup> {
       }
       return Column(
         children: [
+          buildErrorBanner(context,
+              loading: gFFI.groupModel.groupLoading,
+              err: gFFI.userModel.networkError,
+              retry: () => gFFI.userModel.refreshCurrentUser(),
+              close: () => gFFI.userModel.networkError.value = ''),
           buildErrorBanner(context,
               loading: gFFI.groupModel.groupLoading,
               err: gFFI.groupModel.groupLoadError,
