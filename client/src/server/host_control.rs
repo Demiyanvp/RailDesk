@@ -83,6 +83,10 @@ struct SyntheticState {
     // slot may already hold a newer position, and the move is then
     // misclassified as local input (false control reclaim).
     recent_mouse_moves: VecDeque<(Instant, i32, i32)>,
+    // Position (recorded coordinates) of the newest injected move the
+    // OS hook has already explained. Base point for delta matching;
+    // reset whenever the history drains (gap between drags).
+    last_consumed: Option<(i32, i32)>,
     last_mouse_button: Option<Instant>,
     last_wheel: Option<Instant>,
     last_key: Option<Instant>,
@@ -94,6 +98,19 @@ lazy_static::lazy_static! {
 
 pub fn record_synthetic_mouse_move(x: i32, y: i32) {
     let mut state = SYNTHETIC.lock().unwrap();
+    // Prune first: a history holding only stale entries belongs to a
+    // finished burst, so its consumed base must not leak into this one.
+    while state
+        .recent_mouse_moves
+        .front()
+        .map(|(t, _, _)| t.elapsed() >= Duration::from_millis(300))
+        .unwrap_or(false)
+    {
+        state.recent_mouse_moves.pop_front();
+    }
+    if state.recent_mouse_moves.is_empty() {
+        state.last_consumed = None;
+    }
     let now = Instant::now();
     state.recent_mouse_moves.push_back((now, x, y));
     while state
@@ -121,7 +138,7 @@ pub fn record_synthetic_key() {
     SYNTHETIC.lock().unwrap().last_key = Some(Instant::now());
 }
 
-fn synthetic_mouse_move_near(x: f64, y: f64) -> bool {
+fn synthetic_mouse_move_near(x: f64, y: f64, last_hook: Option<(f64, f64)>) -> bool {
     let mut lock = SYNTHETIC.lock().unwrap();
     while lock
         .recent_mouse_moves
@@ -131,24 +148,92 @@ fn synthetic_mouse_move_near(x: f64, y: f64) -> bool {
     {
         lock.recent_mouse_moves.pop_front();
     }
-    // Fast path: the OS hook reports injected moves almost immediately,
-    // so any watcher move within 100ms of an injection is synthetic
-    // regardless of position. Recorded and hook coordinates can diverge
-    // under display scaling / DPI virtualization, which previously made
-    // rapid pans look like local input and kept falsely reclaiming.
-    if lock
-        .recent_mouse_moves
-        .back()
-        .map(|(t, _, _)| t.elapsed() < Duration::from_millis(100))
-        .unwrap_or(false)
-    {
-        return true;
+    if lock.recent_mouse_moves.is_empty() {
+        lock.last_consumed = None;
+        return false;
     }
-    lock.recent_mouse_moves.iter().any(|(_, sx, sy)| {
+    // 1) Exact position match (works when hook and recorded coordinates
+    //    share a space). Consume everything up to the matched record:
+    //    older records were necessarily reported by earlier hook events.
+    if let Some(idx) = lock.recent_mouse_moves.iter().position(|(_, sx, sy)| {
         let dx = x - *sx as f64;
         let dy = y - *sy as f64;
         dx * dx + dy * dy <= 64.0
-    })
+    }) {
+        let (mx, my) = (lock.recent_mouse_moves[idx].1, lock.recent_mouse_moves[idx].2);
+        for _ in 0..=idx {
+            lock.recent_mouse_moves.pop_front();
+        }
+        lock.last_consumed = Some((mx, my));
+        return true;
+    }
+    // 2) Delta match: under display scaling / DPI virtualization the
+    //    recorded and hook coordinates differ by a linear transform, so
+    //    absolute positions diverge but movement direction is preserved.
+    //    Compare the hook delta since the previous hook event with the
+    //    injected delta since the last consumed record. Records are
+    //    taken before injection, so this hook event may correspond to
+    //    any prefix of the pending history (the hook can coalesce or
+    //    lag behind); try prefixes newest-first. A pure time window
+    //    must NOT be used here: while the operator drags continuously,
+    //    records arrive every few ms and any host move would fall
+    //    inside it, silently disabling move-based reclaim.
+    if let Some((lx, ly)) = last_hook {
+        let (hx, hy) = (x - lx, y - ly);
+        let hlen2 = hx * hx + hy * hy;
+        if hlen2 >= 4.0 {
+            let (bx, by) = match lock.last_consumed {
+                Some(b) => (b.0 as f64, b.1 as f64),
+                None => {
+                    let f = lock.recent_mouse_moves.front().unwrap();
+                    (f.1 as f64, f.2 as f64)
+                }
+            };
+            let mut matched: Option<usize> = None;
+            for i in (0..lock.recent_mouse_moves.len()).rev() {
+                let r = lock.recent_mouse_moves[i];
+                let (cx, cy) = (r.1 as f64 - bx, r.2 as f64 - by);
+                let clen2 = cx * cx + cy * cy;
+                if clen2 < 4.0 {
+                    continue;
+                }
+                let cos = (hx * cx + hy * cy) / (hlen2.sqrt() * clen2.sqrt());
+                let ratio = hlen2.sqrt() / clen2.sqrt();
+                if cos > 0.85 && ratio > 0.25 && ratio < 3.0 {
+                    matched = Some(i);
+                    break;
+                }
+            }
+            if let Some(i) = matched {
+                let (mx, my) = (lock.recent_mouse_moves[i].1, lock.recent_mouse_moves[i].2);
+                for _ in 0..=i {
+                    lock.recent_mouse_moves.pop_front();
+                }
+                lock.last_consumed = Some((mx, my));
+                return true;
+            }
+        }
+    }
+    // 3) Burst start: no hook event has explained any record of this
+    //    burst yet, so there is no delta base. The hook reports an
+    //    injected move within a few ms, so a very fresh record with no
+    //    consumed base is synthetic. (A host move landing exactly in
+    //    this tiny window is ignored once; delta matching takes over
+    //    immediately after, so reclaim still fires within a few moves.)
+    if lock.last_consumed.is_none() {
+        if let Some((t, sx, sy)) = lock.recent_mouse_moves.back() {
+            if t.elapsed() < Duration::from_millis(40) {
+                let (nx, ny) = (*sx, *sy);
+                let n = lock.recent_mouse_moves.len();
+                for _ in 0..n {
+                    lock.recent_mouse_moves.pop_front();
+                }
+                lock.last_consumed = Some((nx, ny));
+                return true;
+            }
+        }
+    }
+    false
 }
 
 fn synthetic_recent(which: SyntheticKind) -> bool {
@@ -189,6 +274,7 @@ pub fn ensure_started() {
 
         let mut pressed: HashSet<RdevKey> = HashSet::new();
         let mut last_local_mouse: Option<(f64, f64)> = None;
+        let mut last_hook_mouse: Option<(f64, f64)> = None;
         let mut last_notify = Instant::now() - Duration::from_secs(1);
 
         let mut notify_throttled = |last_notify: &mut Instant, window: Duration| {
@@ -202,7 +288,8 @@ pub fn ensure_started() {
 
         let result = rdev::listen(move |event| match event.event_type {
             EventType::MouseMove { x, y } => {
-                if synthetic_mouse_move_near(x, y) {
+                let prev_hook_mouse = last_hook_mouse.replace((x, y));
+                if synthetic_mouse_move_near(x, y, prev_hook_mouse) {
                     return;
                 }
                 if let Some((lx, ly)) = last_local_mouse {
