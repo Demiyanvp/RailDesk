@@ -13,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../common.dart';
 import '../generated_bridge.dart';
+import 'state_model.dart';
 
 final class RgbaFrame extends Struct {
   @Uint32()
@@ -270,11 +271,16 @@ class PlatformFFI {
 
   Future<void> loginTipsCheckUpdate() async {
     if (!isAndroid) return;
-    var url = ffiBind.mainGetSoftwareUpdateUrl();
+    // mainGetSoftwareUpdateUrl() is void in Rust: it triggers the check;
+    // the release URL arrives via the check_software_update_finish event
+    // into stateGlobal.updateUrl (see checkUpdate() in common.dart).
+    ffiBind.mainGetSoftwareUpdateUrl();
+    var url = stateGlobal.updateUrl.value;
     // The version check runs asynchronously in Rust; retry briefly.
     for (var i = 0; i < 5 && url.isEmpty; i++) {
       await Future.delayed(const Duration(seconds: 2));
-      url = ffiBind.mainGetSoftwareUpdateUrl();
+      ffiBind.mainGetSoftwareUpdateUrl();
+      url = stateGlobal.updateUrl.value;
     }
     if (url.isEmpty) return;
     var tag = url.split('/').last;
